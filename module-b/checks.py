@@ -62,8 +62,68 @@ def check_routes():
     return len(registry), len(affected), len(expected - affected), affected_by_group
 
 
+def selection_audit():
+    """Сравнение двух правил на каждом проекте при неизменном составе."""
+    _, _, groups, *_ = aggregates()
+    # Непересекающиеся множества строк. Один человек мог участвовать неоднократно.
+    entries = {(p, g, n) for p, row in enumerate(MATRIX)
+               for g, size in enumerate(row) for n in range(size)}
+    result = []
+    for project, row in enumerate(MATRIX):
+        direct = {e for e in entries if e[0] == project}
+        affected_groups = {e[1] for e in direct}
+        broad = {e for e in entries if e[1] in affected_groups}
+        assert direct <= broad
+        assert len(broad) == sum(groups[g] for g in affected_groups)
+        assert len(direct) == sum(row)
+        result.append((len(direct), len(broad), len(broad - direct)))
+    assert result[0] == (7, 38, 31) and result[3] == (4, 12, 8)
+    assert len(result) == 11 and sum(v[0] for v in result) == 39
+    assert (min(k for _, _, k in result), max(k for _, _, k in result)) == (8, 31)
+    return tuple(result)
+
+
+def release_rule(*, same_department, academic, required_scores,
+                 has_client, acceptance_required, decision=None):
+    """Фрагмент проектируемого правила для одной строки, не расчёт оценки."""
+    if not same_department:
+        return "нет доступа"
+    if not academic or not required_scores or None in required_scores:
+        return "уточнить учебные данные"
+    if has_client and acceptance_required and decision != "принято":
+        return "ожидается приёмка"
+    return "можно включить"
+
+
+def check_decisions():
+    """Синтетические граничные условия. Не используются имена и реальные баллы."""
+    common = dict(same_department=True, academic=True, required_scores=(1,),
+                  has_client=True, acceptance_required=True)
+    cases = (
+        (dict(same_department=False, decision="принято"), "нет доступа"),
+        (dict(academic=False, decision="принято"), "уточнить учебные данные"),
+        (dict(required_scores=(None,), decision="принято"), "уточнить учебные данные"),
+        (dict(has_client=False, acceptance_required=False), "можно включить"),
+        (dict(acceptance_required=False), "можно включить"),
+        ({}, "ожидается приёмка"),
+        (dict(decision="доработать"), "ожидается приёмка"),
+        (dict(decision="принято"), "можно включить"),
+    )
+    for change, expected in cases:
+        assert release_rule(**(common | change)) == expected
+    # Ключ ответа состоит из события, его версии и участия. Дата практики
+    # хранится независимо. Использованы условные коды версий, а не даты.
+    replies = {("защита", 1, "участие"): True}
+    assert replies.get(("защита", 1, "участие"))
+    assert not replies.get(("защита", 2, "участие"), False)
+    return len(cases)
+
+
 if __name__ == "__main__":
     print("Проекты, записи, итоги по группам, связи, смешанные проекты и их записи")
     print(aggregates())
     print("Повторная загрузка, затронуто, без изменений, распределение П01")
     print(check_routes())
+    print("По проекту, по группам целиком, разность")
+    print(selection_audit())
+    print("Проверены версии ответов. Сценариев выпуска строки", check_decisions())
