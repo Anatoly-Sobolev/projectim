@@ -137,7 +137,8 @@ def detail(x,y,w,h,head,body,sz=11.5,co=TEAL):
     text(x,y,head,12.9,"B",co,maxw=w)
     para(x,y+21,w,body,sz,"R",BODY,1.28,cap=h-21)
 
-TOTAL = 26
+TOTAL = 27
+SOURCES = 26
 HERE = Path(__file__).resolve().parent
 OUT = ROOT / "output" / "pdf" / "21.03.pdf"
 PGS = {}
@@ -175,7 +176,7 @@ def page(group,title,sub="",src=""):
     line(L,555,R,555)
     if src:
         text(L,566,src,9.5,"S",MUTE,maxw=570)
-        if pg!=TOTAL: jump(L,558,568,24,TOTAL)
+        if pg!=SOURCES: jump(L,558,568,24,SOURCES)
     text(R-73,565,"ПИН-код   /   21",9.6,"S",MUTE,"r")
     text(R,564,f"{pg:02d}  /  {TOTAL}",10.4,"B",TEAL,"r")
     if pg>1:jump(R-64,558,30,26,pg-1)
