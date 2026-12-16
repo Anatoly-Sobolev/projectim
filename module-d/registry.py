@@ -58,15 +58,17 @@ def column(headers, *names, optional=False):
 
 def short_name(label):
     label = re.sub(r"^общество с ограниченной ответственностью\s*|^ООО\s*|^акционерное общество\s*|^АО\s+", "", label, flags=re.I)
-    label = label.strip(' «»"“”')
+    label = label.strip()
+    if len(label)>1 and (label[0],label[-1]) in (('«','»'),('“','”'),('"','"')):
+        label = label[1:-1].strip()
     return label.capitalize() if label.isupper() and len(label) > 5 else label
 
 
 def parse_registry(raw):
     headers, rows, _ = table(raw)
     inn = column(headers, "инн", "inn", "идентификационныйномерналогоплательщика")
-    title = column(headers, "наименованиеорганизации", "полноенаименование", "наименование", "название", "name", "организация")
-    status = column(headers, "статус", "status", "состояние")
+    title = column(headers, "наименованиеорганизации", "полноенаименование", "наименование", "название", "name", "организация", "сокращенноенаименование", "полноеназвание", "краткоенаименование", "orgname", "fullname")
+    status = column(headers, "статусаккредитации", "статусзаписи", "статус", "status", "состояние", "accreditationstatus", "аккредитация")
     ogrn = column(headers, "огрн", "ogrn", optional=True)
     stats = dict(total=0, invalid=0, outside=0, inactive=0, duplicates=0)
     companies = {}
@@ -150,7 +152,9 @@ def ranking(companies, events, weights, as_of):
             if end >= since:
                 values["recent"] += 1
                 values["recentDays"] += (end - max(since, start)).days + 1
-                months.add(start.strftime("%Y-%m"))
+                # Count distinct months only where the event overlaps the reporting window.
+                first = max(since, start)
+                months.update(range(first.year*12+first.month, end.year*12+end.month+1))
             formats.add(normalize(event["kind"]))
             audiences.update(normalize(x) for x in event["audience"] if normalize(x))
         values.update(groups=len(audiences), formats=len(formats), months=len(months))

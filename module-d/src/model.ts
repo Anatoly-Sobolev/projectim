@@ -19,9 +19,11 @@ export const dateText=(iso:string,year=false)=>toDate(iso).toLocaleDateString('r
 export const period=(e:Item)=>e.start===e.end?dateText(e.start,true):dateText(e.start,e.start.slice(0,4)!==e.end.slice(0,4))+' – '+dateText(e.end,true)
 export const norm=(x:string)=>x.toLowerCase().replaceAll('ё','е').trim()
 export const asLocal=(s:string)=>s.split('-').reverse().join('.')
-export const emptyFilter={q:'',audience:'',kind:'',org:'',from:'',to:'',num:'',title:'',description:'',top:false,archive:false}
+export const emptyFilter={q:'',audience:'',kind:'',org:'',from:'',to:'',num:'',title:'',description:'',top:false,archive:false,next:false}
 export type Filter=typeof emptyFilter
-export function select(items:Item[], companies:Map<string,Company>, today:string, f:Filter){
+export const omskTime=(ms=Date.now())=>new Date(ms+6*3600000).toISOString().slice(11,16)
+export function select(items:Item[], companies:Map<string,Company>, today:string, f:Filter, time=omskTime()){
+ const startsToday=(e:Item)=>!f.from&&!f.to&&!f.archive&&!f.q&&e.start===today
  return items.filter(e=>{
   const c=companies.get(e.inn)
   const text=norm([e.id,e.title,e.start,e.end,asLocal(e.start),asLocal(e.end),period(e),e.time,e.audience.join(' '),
@@ -33,5 +35,6 @@ export function select(items:Item[], companies:Map<string,Company>, today:string
    && norm(f.q).split(/\s+/).every(t=>text.includes(t))
    && (f.from?e.end>=f.from:f.archive||!!f.to||!!f.num||!!f.q||e.end>=today)
    && (!f.to||e.start<=f.to)
- }).sort((a,b)=>a.start.localeCompare(b.start)||a.time.localeCompare(b.time)||a.id-b.id)
+   && (!f.next||e.start>today||(e.start===today&&e.time>=time))
+ }).sort((a,b)=>Number(startsToday(b))-Number(startsToday(a))||a.start.localeCompare(b.start)||a.time.localeCompare(b.time)||a.id-b.id)
 }

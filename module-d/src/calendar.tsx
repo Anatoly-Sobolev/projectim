@@ -1,6 +1,6 @@
 import {useState,useMemo, useEffect} from 'react'
 import {ArrowRight,ChevronLeft, ChevronRight, Clock3, MapPin, Search,SlidersHorizontal, CalendarDays, Trophy, X, Users,Plus} from 'lucide-react'
-import {emptyFilter,Filter,Item,Company,State,select,asLocal,toDate,dateText} from './model'
+import {emptyFilter,Filter,Item,Company,State,select,asLocal,toDate,dateText,omskTime} from './model'
 import {Top,Modal,Empty} from './ui'
 
 const unique=(v:string[])=>[...new Set(v)].sort((a,b)=>a.localeCompare(b,'ru'))
@@ -41,7 +41,8 @@ function Filters({events,f,done,cancel}:{events:Item[];f:Filter;done:(x:Filter)=
  <div className="sides short">{field('num','№ п/п','number')}{field('title','Наименование')}</div>
  {field('description','Краткое описание')}
  <label className="check"><input type="checkbox" checked={v.top} onChange={e=>set({...v,top:e.target.checked})}/>Только организаторы из топ-10</label>
- <label className="check"><input type="checkbox" checked={v.archive} onChange={e=>set({...v,archive:e.target.checked})}/>Включить прошедшие события</label>
+ <label className="check"><input type="checkbox" checked={v.next} onChange={e=>set({...v,next:e.target.checked,archive:false})}/>Только предстоящие старты по Омску</label>
+ <label className="check"><input type="checkbox" checked={v.archive} onChange={e=>set({...v,archive:e.target.checked,next:false})}/>Включить прошедшие события</label>
  <footer><button type="button" className="secondary" onClick={()=>set(emptyFilter)}>Сбросить</button><button className="primary" disabled={!!(v.from&&v.to&&v.from>v.to)}>Применить</button></footer></form></Modal>
 }
 export function SearchBox({value,change,hint}:{value:string;change:(v:string)=>void;hint:string}){
@@ -50,14 +51,16 @@ export function SearchBox({value,change,hint}:{value:string;change:(v:string)=>v
 export function Calendar({s,open,company,ranking,create}:{s:State;open:(e:Item)=>void;company:(c:Company)=>void;ranking:()=>void;create:()=>void}){
  const [f,set]=useState(emptyFilter),[filters,toggle]=useState(false),[month,setMonth]=useState(false),[limit,more]=useState(12)
  const companies=useMemo(()=>new Map(s.companies.map(c=>[c.inn,c])),[s])
- const results=useMemo(()=>select(s.events,companies,s.today,f),[s,f,companies])
+ const [clock,setClock]=useState(omskTime())
+ useEffect(()=>{const tick=setInterval(()=>setClock(omskTime()),15000);return()=>clearInterval(tick)},[])
+ const results=useMemo(()=>select(s.events,companies,s.today,f,clock),[s,f,companies,clock])
  const isDay=f.to===f.from&&f.from
  const apply=(x:Filter)=>{set(x);more(12);toggle(false)}
  const datePick=(d:string)=>{apply({...emptyFilter,from:d,to:d});setMonth(false)}
  const active=Object.entries(f).filter(([k,v])=>v&&k!=='q').length
  const audiences=['Школьники','Студенты','Специалисты']
  return <>
- <section className="hero"><div><h1>Календарь событий</h1><p>ИТ-образование в Омской области</p>
+ <section className="hero"><div><h1>Календарь событий</h1><p>ИТ-образование в Омской области · Демо</p>
   <div className="heroActions"><SearchBox value={f.q} change={q=>apply({...f,q})} hint="Поиск по всем полям"/><button className="filter" onClick={()=>toggle(true)} aria-label="Фильтры"><SlidersHorizontal size={19}/><span>Фильтры</span>{active>0&&<b>{active}</b>}</button></div>
  </div></section>
  <div className="columns"><section>
@@ -68,7 +71,7 @@ export function Calendar({s,open,company,ranking,create}:{s:State;open:(e:Item)=
  <div className="actions">{!!(active||f.q)&&<button className="textBtn" onClick={()=>apply(emptyFilter)}>Сбросить</button>}
  <button className="mobileMonth secondary" aria-label="Выбрать дату" onClick={()=>setMonth(true)}><CalendarDays size={18}/></button>
  {s.role==='moderator'&&<button className="primary" onClick={create}><Plus size={16}/> <span>Создать</span></button>}</div></div>
- {active>0&&<div className="conditions">{[!isDay&&f.from&&'с '+asLocal(f.from),!isDay&&f.to&&'по '+asLocal(f.to),f.kind,f.org,f.title,f.description,f.num&&'№ '+f.num,f.archive&&'С архивом',f.audience&&!audiences.includes(f.audience)&&f.audience].filter(Boolean).join(' · ')}</div>}
+ {active>0&&<div className="conditions">{[!isDay&&f.from&&'с '+asLocal(f.from),!isDay&&f.to&&'по '+asLocal(f.to),f.kind,f.org,f.title,f.description,f.num&&'№ '+f.num,f.archive&&'С архивом',f.next&&'Предстоящие старты · сейчас '+clock+' в Омске',f.audience&&!audiences.includes(f.audience)&&f.audience].filter(Boolean).join(' · ')}</div>}
  {results.length===0&&<Empty>По заданным условиям событий нет.<br/><button className="textBtn" onClick={()=>apply(emptyFilter)}>Показать ближайшие</button></Empty>}
  <div className="eventList">{results.slice(0,limit).map(e=>{
  const co=companies.get(e.inn)

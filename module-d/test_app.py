@@ -136,6 +136,26 @@ class TestPortal(unittest.TestCase):
         self.assertEqual(result[0]["metrics"],dict(events=1,recent=1,days=4,recentDays=2,groups=1,formats=1,months=1))
         self.assertEqual(result[0]["score"],100)
 
+    def test_activity_months_in_year(self):
+        ev=dict(status="published",inn="55",start="2025-11-28",end="2025-12-20",kind="Курс",audience=["Дети"])
+        overlap=dict(ev,start="2025-12-17",end="2025-12-17")
+        for items, expected in [([ev,overlap],1), ([dict(ev,end="2026-02-01"),overlap],3)]:
+            result,_,_=ranking({"55":{"inn":"55"}},items,DEFAULT_WEIGHTS,date(2026,12,16))
+            self.assertEqual(result[0]["metrics"]["months"],expected)
+
+    def test_rating_across_roles(self):
+        original=self.state()
+        self.login("partner")
+        company=original["companies"][0]
+        content="Название;Начало;Участники;Описание;Ответственный;ИНН\nКурс;"+original["today"]+";Дети;Тест;А;"+company["inn"]
+        self.assertTrue(self.upload(raw=content.encode(),confirm=True).is_success)
+        for role in ["partner","moderator","admin",""]:
+            self.login(role)
+            self.assertEqual(original["companies"],self.state()["companies"])
+        self.login("moderator")
+        self.assertTrue(self.post("event",id=self.state()["events"][-1]["id"],action="approve").is_success)
+        self.assertNotEqual(original["companies"],self.state()["companies"])
+
 
 if __name__=="__main__":
     unittest.main()

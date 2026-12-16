@@ -30,7 +30,7 @@ ROLES = ("partner","moderator","admin")
 DEMO = {"partner":"Partner21!", "moderator":"Moderator21!", "admin":"Admin21!"}
 COOKIE = "projectim_session"
 TTL = 7 * 86400
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 
 def connect():
@@ -167,7 +167,7 @@ def view(ctx):
     events=[e for e in state["events"] if e["status"]=="published" or
             role=="moderator" or (role=="partner" and e["author"]==ctx["login"])]
     day=today()
-    companies,maxima,since=ranking(source["companies"],events,state["weights"],day)
+    companies,maxima,since=ranking(source["companies"],state["events"],state["weights"],day)
     data={"today":day.isoformat(),"since":since,"role":role,"login":ctx["login"],
           "version":state["version"],"release":VERSION,"events":events,"companies":companies,
           "weights":state["weights"],"maxima":maxima,"source":{k:v for k,v in source.items() if k!="companies"}}
