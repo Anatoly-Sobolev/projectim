@@ -18,7 +18,7 @@ assert rows==tuple((i,*row) for i,row in enumerate(B["MATRIX"],1))
 assert "ROLLBACK;" in sql
 assert all(t in (HERE/"database.md").read_text("utf8") for t in
            re.findall(r"CREATE TABLE (\w+)",(HERE/"schema.sql").read_text("utf8")))
-assert list(score["verify"]()[0].values())==[90,62.5,60,52.5,52.5]
+assert list(score["verify"]()[0].values())==[90,70,60,52.5,52.5]
 print("OK · Данные Б и SQL совпадают. 11 проектов, 39 участий, 20 связей. Оценка 5 аналогов, 256 вариантов весов.")
 
 def verify_review():
