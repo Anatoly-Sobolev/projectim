@@ -177,9 +177,12 @@ class TestPortal(unittest.TestCase):
     def test_year_boundary(self):
         ev=dict(status="published",inn="55",start="2025-12-15",end="2025-12-18",kind="Курс",audience=["Дети","Дети"])
         items=[ev,dict(ev,status="pending"),dict(ev,start="2027-01-01",end="2027-01-02")]
-        result,_,start=ranking({"55":{"inn":"55"}},items,DEFAULT_WEIGHTS,date(2026,12,16))
+        regular,_,_=ranking({"55":{"inn":"55"}},items,DEFAULT_WEIGHTS,date(2026,12,16))
+        self.assertEqual(regular[0]["metrics"],dict(events=1,recent=1,days=4,recentDays=2,groups=1,formats=1,months=1))
+        cross=dict(ev,start="2025-11-28",end="2025-12-20")
+        result,_,start=ranking({"55":{"inn":"55"}},[cross],DEFAULT_WEIGHTS,date(2026,12,16))
         self.assertEqual(start,"2025-12-17")
-        self.assertEqual(result[0]["metrics"],dict(events=1,recent=1,days=4,recentDays=2,groups=1,formats=1,months=1))
+        self.assertEqual(result[0]["metrics"],dict(events=1,recent=1,days=23,recentDays=4,groups=1,formats=1,months=1))
         self.assertEqual(result[0]["score"],100)
 
     def test_activity_months_in_year(self):
