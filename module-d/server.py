@@ -164,10 +164,11 @@ def with_cookie(request, data, token):
 
 def view(ctx):
     state,source,role=ctx["state"],ctx["registry"],ctx["role"]
+    published=[e for e in state["events"] if e["status"]=="published"]
     events=[e for e in state["events"] if e["status"]=="published" or
             role=="moderator" or (role=="partner" and e["author"]==ctx["login"])]
     day=today()
-    companies,maxima,since=ranking(source["companies"],events,state["weights"],day)
+    companies,maxima,since=ranking(source["companies"],published,state["weights"],day)
     data={"today":day.isoformat(),"since":since,"role":role,"login":ctx["login"],
           "version":state["version"],"release":VERSION,"events":events,"companies":companies,
           "weights":state["weights"],"maxima":maxima,"source":{k:v for k,v in source.items() if k!="companies"}}

@@ -150,7 +150,7 @@ def ranking(companies, events, weights, as_of):
             if end >= since:
                 values["recent"] += 1
                 values["recentDays"] += (end - max(since, start)).days + 1
-                months.add(start.strftime("%Y-%m"))
+                months.add(max(since, start).strftime("%Y-%m"))
             formats.add(normalize(event["kind"]))
             audiences.update(normalize(x) for x in event["audience"] if normalize(x))
         values.update(groups=len(audiences), formats=len(formats), months=len(months))
