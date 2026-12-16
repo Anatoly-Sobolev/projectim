@@ -137,7 +137,7 @@ def detail(x,y,w,h,head,body,sz=11.5,co=TEAL):
     text(x,y,head,12.9,"B",co,maxw=w)
     para(x,y+21,w,body,sz,"R",BODY,1.28,cap=h-21)
 
-TOTAL = 27
+TOTAL = 30
 SOURCES = 26
 HERE = Path(__file__).resolve().parent
 OUT = ROOT / "output" / "pdf" / "21.03.pdf"
@@ -213,7 +213,11 @@ def er_mark(endpoint,adjacent,multiplicity,color=NAVY):
     length=abs(dx)+abs(dy)
     assert (dx==0) != (dy==0) and length>=19
     dx,dy=dx/length,dy/length
+    # Оставляем видимый зазор между знаками на коротких связях общей схемы.
+    unit=.84 if length<41 else 1
     def pos(distance,offset=0):
+        distance*=unit
+        offset*=unit
         return (x+dx*distance-dy*offset,y+dy*distance+dx*offset)
     def tick(distance):
         line(*pos(distance,-5),*pos(distance,5),color,1.2)
@@ -224,7 +228,7 @@ def er_mark(endpoint,adjacent,multiplicity,color=NAVY):
     else:
         tick(5)
     if multiplicity.startswith("0"):
-        dot(*pos(14),3.7,WHITE,color,1.15)
+        dot(*pos(14),3.7*unit,WHITE,color,1.1)
     else:
         tick(11)
 
