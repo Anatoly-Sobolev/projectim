@@ -13,7 +13,7 @@ BASE = Path(__file__).resolve().parents[1] / 'module-v'
 
 def check():
     files = [BASE / name for name in ('schema.sql', 'check.sql')]
-    files.append(Path(__file__).with_name('boundaries.sql'))
+    files.extend(Path(__file__).with_name(s) for s in ('boundaries.sql', 'maxim.sql'))
     if not all(p.is_file() for p in files):
         raise SystemExit('Run from the full main checkout with module-v/*.sql.')
     # The test must never connect to the user's database, profile or service.
@@ -85,6 +85,15 @@ def check():
                 raise RuntimeError('Edge tests did not finish.')
             if run(*cli, '-c', 'SELECT count(*) FROM pilot.participation').strip() != '0':
                 raise RuntimeError('Edge test rows persisted.')
+            # The independent fixture uses its own small roster. Never combine
+            # its rows with the 39-entry scenario or reuse a non-empty database.
+            separate = run(*cli, '-f', str(files[3])).splitlines()
+            for marker in ('M01 OK', 'M02 OK', 'M03 OK', 'M04 OK', 'ROLLBACK'):
+                if separate.count(marker) != 1:
+                    raise RuntimeError(f'Additional test missing: {marker}')
+            if separate[-1] != '0' or run(*cli, '-c', 'SELECT count(*) FROM pilot.participation').strip() != '0':
+                raise RuntimeError('Additional test rows persisted.')
+            print(' | '.join(s for s in separate if s.startswith('M') and s.endswith(' OK')))
             print(next(x for x in extra.splitlines() if x.startswith('G OK |')))
             print('\n'.join(x for x in log.splitlines() if '|' in x or x == 'OK'))
             print('ROLLBACK verified: pilot.participation = 0')
