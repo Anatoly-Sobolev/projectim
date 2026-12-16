@@ -14,7 +14,12 @@ export type Row={uid:string;code:string;group:string;project:string;reason:strin
 export type Sheet={rows:Row[];verified:boolean;total:number;ready:number;draft?:{at:string;by:string;hash:string}}
 export type Doc={id:number;group:string;rule:Rule;sent:string;received:string;source:string;receipt:string;hash:string;file?:Material}
 export type Metrics={entries:number;active:number;waiting:number;per100:number|null;issued:number;timely:number;onTime:number|null}
+export type Certificate={id:string;title:string;date:string;issuer:string;included:boolean;sample:boolean;file?:Material}
+export type Portfolio={name:string;skills:string;about:string;entries:Record<string,{text:string;included:boolean}>;certificates:Certificate[]}
+export type Exchange={id:string;group:string;student:string;sender:'student'|'chair'|'coord';at:string;received:string;title:string;file:Material}
+export type Case={id:number;title:string;goal:string;skills:string;inn:string;status:'approved'|'pending'|'returned';reason:string;project:string;replies:{student:string;note:string;status:'pending'|'invited'|'declined'}[]}
 export type CenterData={groups:Record<string,Group>;full:boolean;members:Member[];projects:Project[];orders:Project[];
+ portfolio:Portfolio;exchange:Exchange[];cases?:Case[];inn?:string;
  archives:Member[];sheets:Record<string,Sheet>;docs:Doc[];imports:{at:string;added:number;duplicates:number;total:number}[];
  metrics:Metrics;measurements:{group:string;active:number;wait:number;n:number;at:string}[]}
 export const dt=(s:string)=>s?s.slice(0,10).split('-').reverse().join('.')+' · '+s.slice(11,16):'—'
@@ -22,4 +27,4 @@ export const desc=<T,>(v:T[])=>v.slice().reverse()
 export const last=<T,>(v:T[]):T=>v[v.length-1]
 export type FormName='rules'|'group'|'project'|'move'|'reserve'|'actual'|'practice'|'work'|'request'|'grade'|'review'|'delivery'|'issue'|'receive'|'time'|'complete'
 export type FormInfo={name:FormName;row?:QueueItem;doc?:Doc}
-export type Section='home'|'groups'|'import'|'project'|'people'|'sheet'|'stats'
+export type Section='home'|'groups'|'import'|'project'|'people'|'sheet'|'stats'|'documents'|'cases'

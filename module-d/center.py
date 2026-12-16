@@ -32,6 +32,7 @@ def initial(blank=False):
         item=project(code,name,"2027-1","2027-05-17T10:00",i==1)
         if i==1:
             item["goal"]="Повторная загрузка 39 строк без дублей"
+            item["customer"]="Севен битс"
         p["projects"][code]=item
     if not blank:
         ingest(p,SAMPLE.read_bytes(),"all",True)
@@ -54,6 +55,9 @@ def initial(blank=False):
 def ensure(state):
     if "center" not in state:
         state["center"]=initial()
+    principal=state["center"]["projects"].get("П01")
+    if principal and principal["customer"]=="Компания":
+        principal["customer"]="Севен битс"
     return state["center"]
 
 

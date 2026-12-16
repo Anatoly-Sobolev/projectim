@@ -74,6 +74,52 @@ class CenterTest(TestCase):
         self.login()
         self.assertNotIn("center",self.state())
 
+    def test_company_case(self):
+        self.login("customer")
+        inn=self.center()["inn"]
+        def score():
+            return next(c["score"] for c in self.state()["companies"] if c["inn"]==inn)
+        old=score()
+        case=dict(title="Умная карта",goal="Фильтр парков",skills="UX")
+        self.action("participation/propose",**case)
+        key=self.center()["cases"][0]["id"]
+        self.action("participation/propose",409,**case)
+        self.assertEqual(score(),old)
+        self.action("participation/decide",403,id=key,approve=True)
+        self.login("coord")
+        self.action("participation/decide",id=key,approve=True)
+        self.login("student")
+        self.assertAlmostEqual(score(),old+5)
+        self.action("participation/apply",id=key,note="Делаю прототип")
+        self.login("customer")
+        self.action("participation/invite",id=key,student="2:С04",accept=True)
+        self.login("student")
+        self.assertEqual(self.center()["cases"][0]["replies"][0]["status"],"invited")
+
+    def test_personal_exchange(self):
+        def file(kind,filename,content,**fields):
+            payload=json.dumps(dict(title="Пример",version=self.state()["version"],**fields))
+            r=self.c.post("/api/material/"+kind,data={"payload":payload},files={"file":(filename,content)})
+            self.assertTrue(r.is_success,r.text)
+        self.login("chair")
+        file("exchange","plan.txt",b"plan",group="А",student="2:С04")
+        k=self.center()["exchange"][0]["id"]
+        self.login("student")
+        self.assertEqual(self.c.get("/api/material/"+k).content,b"plan")
+        self.action("participation/received",id=k)
+        file("exchange","reply.txt",b"reply",group="А")
+        file("certificate","cert.pdf",b"%PDF-1.4",issuer="Учебный центр",date="2026-01-03")
+        key=self.center()["portfolio"]["certificates"][0]["id"]
+        self.action("participation/entry",key=M,included=True,text="Импорт")
+        self.login("chair")
+        self.assertEqual(len(self.center()["exchange"]),2)
+        self.assertTrue(self.center()["exchange"][1]["received"])
+        self.assertEqual(self.c.get("/api/material/"+key).status_code,403)
+        self.login("coord")
+        self.assertEqual(self.c.get("/api/material/"+k).status_code,403)
+        self.login("student")
+        self.assertTrue(self.center()["portfolio"]["entries"][M]["included"])
+
     def test_assign_revoke(self):
         self.login("admin")
         self.action("admin/user",role="student",login="stud",password="test-1234",scope="2:С04")

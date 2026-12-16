@@ -8,6 +8,7 @@ import os
 import re
 import secrets
 import storage
+import participation
 import time
 from contextlib import asynccontextmanager, contextmanager, closing
 from datetime import datetime
@@ -33,7 +34,7 @@ ROLES = ("partner","moderator","admin",*roster.ROLES)
 DEMO = {"partner":"Partner21!", "moderator":"Moderator21!", "admin":"Admin21!",**center.DEMO_NAMES}
 COOKIE = "projectim_session"
 TTL = 7 * 86400
-VERSION = "2.1.0"
+VERSION = "2.2.0"
 
 
 def connect():
@@ -181,10 +182,11 @@ def view(ctx):
             role=="moderator" or (role=="partner" and e["author"]==ctx["login"])]
     day=today()
     companies,maxima,since=ranking(source["companies"],published,state["weights"],day)
+    participation.add_points(companies,state)
     if role!="moderator":
         events=[{**e,"author":"","reason":""} if role!="partner" or e["author"]!=ctx["login"] else e for e in events]
     data={"today":day.isoformat(),"since":since,"role":role,"login":ctx["login"],"shared":bool(ctx["room"]),
-          "version":state["version"],"release":VERSION,"events":events,"companies":companies,
+          "version":state["version"],"release":VERSION,"events":events,"companies":companies,"caseValue":participation.CASE_POINTS,
           "weights":state["weights"],"maxima":maxima,"source":{k:v for k,v in source.items() if k!="companies"}}
     if role=="admin":
         code=ctx["db"].execute("SELECT code FROM rooms WHERE space=?",(ctx["id"],)).fetchone()
@@ -197,9 +199,9 @@ def view(ctx):
         departments=sorted({g["dept"] for g in p["groups"].values()})
         data["scopes"]={"coord":["all",*departments],"chair":departments,
             "student":sorted({m["uni"]+":"+m["code"] for m in p["members"].values()}),
-            "customer":[k for k,v in p["projects"].items() if v["order"]]}
+            "customer":[k for k,v in p["projects"].items() if v["order"]]+["inn:"+k for k in source["companies"]]}
     if role in roster.ROLES:
-        data["center"]=center.present(ctx)
+        data["center"]=participation.present(ctx)
     return data
 
 
@@ -354,7 +356,8 @@ def manage(action:str, request:Request, body:dict):
             scope=body.get("scope","")
             until=body.get("until") or "9999-12-31"
             basis=body.get("basis","Учебный доступ")
-            require(isinstance(scope,str) and center.validate_scope(center.ensure(s),role,scope),"Выберите область доступа")
+            require(isinstance(scope,str) and (center.validate_scope(center.ensure(s),role,scope) or
+                (role=="customer" and scope.startswith("inn:") and scope[4:] in ctx["registry"]["companies"])),"Выберите область доступа")
             require(isinstance(until,str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}",until) and until>=today().isoformat(),"Проверьте срок назначения")
             records.when(until+"T00:00")
             require(isinstance(basis,str) and 0<len(basis.strip())<=200,"Укажите основание назначения")
@@ -428,15 +431,27 @@ def center_action(action:str,request:Request,body:dict):
         return save(ctx,message)
 
 
+@app.post("/api/participation/{action}")
+def participate(action:str,request:Request,body:dict):
+    with session(request,True) as ctx:
+        require(ctx["role"] in roster.ROLES,"Войдите в кабинет",403)
+        authorized(ctx,ctx["role"],body.get("version"))
+        return save(ctx,participation.update(ctx,action,body))
+
+
 @app.post("/api/material/{kind}")
 def attach(kind:str,request:Request,payload:str=Form(...),file:UploadFile|None=None):
-    require(kind in ("work","delivery"),"Неверный тип материала")
+    require(kind in ("work","delivery","submission","exchange","certificate"),"Неверный тип материала")
     try:
         body=json.loads(payload)
     except ValueError:
         raise HTTPException(422,"Проверьте описание материала")
-    require(isinstance(body,dict) and file is not None,"Заполните карточку и выберите материал")
+    require(isinstance(body,dict) and (file is not None or kind=="submission"),"Заполните карточку и выберите материал")
     with session(request,True) as ctx:
+        if kind in ("submission","exchange","certificate"):
+            require(ctx["role"] in roster.ROLES,"Войдите в кабинет",403)
+            authorized(ctx,ctx["role"],body.get("version"))
+            return save(ctx,participation.upload(ctx,kind,body,file))
         authorized(ctx,"coord",body.get("version"))
         message=center.execute(ctx,kind,body)
         p=ctx["state"]["center"]
@@ -448,9 +463,11 @@ def attach(kind:str,request:Request,payload:str=Form(...),file:UploadFile|None=N
 @app.get("/api/material/{key}")
 def download_material(key:str,request:Request):
     with session(request) as ctx:
-        require(ctx["role"] in ("coord","student","customer"),"Нет доступа к материалу",403)
-        data=center.present(ctx)
+        require(ctx["role"] in roster.ROLES,"Нет доступа к материалу",403)
+        data=participation.present(ctx)
         versions=[w for m in data.get("members",[]) for w in m["work"]]
+        versions.extend(data.get("exchange",[]))
+        versions.extend(data.get("portfolio",{}).get("certificates",[]))
         versions.extend(d for p in data.get("orders",data.get("projects",[])) for d in p["deliveries"])
         meta=next((v["file"] for v in versions if v.get("file",{}).get("id")==key),None)
         require(meta,"Нет доступа к этой версии",403)

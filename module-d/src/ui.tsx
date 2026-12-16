@@ -21,10 +21,14 @@ export function CompanyInfo({co,s,open}:{co:Company;s:State;open:(e:Item)=>void}
  <p className="kicker">№ {co.rank} в рейтинге <Top co={co}/></p>
  <h3>{co.short}</h3><p className="muted small">{co.name}</p><p className="small">ИНН {co.inn} {co.ogrn&&' · ОГРН '+co.ogrn}</p>
  <p className="verified"><CircleCheck size={16}/> Аккредитация действует по данным среза</p>
- <h3 className="apart">Расчёт рейтинга <b>{co.score.toFixed(2)} / 100</b></h3>
+ <div className="calcTotal"><span>Мероприятия<b>{co.activity.toFixed(2)}</b></span>+<span>Кейсы<b>{co.casePoints}</b></span>=<span>Итого<b>{co.score.toFixed(2)}</b></span></div>
+ <h3>Принятые кейсы · {co.caseCount}</h3>
+ {co.caseTitles.map(t=><div key={t} className="apart metric"><span>{t}</span><b>+{s.caseValue}</b></div>)}
+ {!co.caseCount&&<p>Пока нет принятых кейсов.</p>}
+ <h3 className="apart">Мероприятия <b>{co.activity.toFixed(2)} / 100</b></h3>
  <div className="formula"><div><span>Показатель</span><span>Знач. / макс.</span><span>Вес</span><span>Баллы</span></div>
  {keys.map(k=><div key={k}><span>{metrics[k]}</span><span>{co.metrics[k]} / {s.maxima[k]}</span><span>{s.weights[k]}</span><b>{(100*s.weights[k]*co.metrics[k]/(s.maxima[k]||1)/sum).toFixed(2)}</b></div>)}</div>
- <p className="small muted">События учебные. Итог округляется после сложения. В расчёт входят только опубликованные события, которые уже начались.</p>
+ <p className="small muted">События и кейсы учебные. Итог округляется после сложения. В расчёт входят только опубликованные события, которые уже начались.</p>
  <h3>Мероприятия организации</h3>
  {upcoming.length===0&&<p>Пока нет опубликованных событий.</p>}
  {upcoming.map(e=><button key={e.id} className="rowLink" onClick={()=>open(e)}><span>{e.title}<small>{period(e)}</small></span><ChevronRight/></button>)}
