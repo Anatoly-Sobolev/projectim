@@ -1,0 +1,5 @@
+meta:
+  environment: docker
+  toolchain: {name: docker, version: latest}
+build: {}
+run: {containerPort: '8080', persistenceMount: /data}
