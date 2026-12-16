@@ -1,6 +1,6 @@
 page("Модель данных   /   ER-диаграмма","Ключи и связи в реестре проектов",
      "Фрагмент схемы PostgreSQL. Уникальная пара project_id и student_id защищает от повторного зачисления в проект. У каждой защиты есть минимум одна версия. Поле current_rev указывает на единственную текущую версию.",
-     "Нотация «воронья лапка». PK — первичный ключ, FK — внешний ключ, UQ — уникальность. Показаны 8 из 18 таблиц.")
+     "Нотация «воронья лапка». PK — первичный ключ, FK — внешний ключ, UQ — уникальность. Все 18 таблиц на с. 28.")
 
 width=(U-112)/3
 x0,x1,x2=L,L+width+56,R-width
@@ -48,7 +48,7 @@ entity(x0,y1,"cohort","Учебная группа",[
 entity(x1,y1,"notice","Оповещение",[
     ("PK",["project_id, event_id, rev,","participation_id, channel"]),
     ("FK",["participation_id, project_id"]),("FK",["project_id, event_id, rev"]),
-    ("",["status, attempts, receipt"])],True)
+    ("",["status, attempts, receipt, outcome_at","manual_by, manual_reason"])],True)
 entity(x2,y1,"event","Защита",[
     ("PK",["project_id, id"]),("FK",["project_id"]),("FK",["project_id, id, current_rev"]),
     ("",["actual_at"])])
@@ -82,9 +82,11 @@ down(x2+27,y1,"история","1","1..*")
 down(x2+128,y1,"текущая","0..1","1",TEAL)
 
 rect(x1,y2,width,height,SOFT,LINE,.85,4)
-text(x1+10,y2+6,"Кратность связей",11.4,"B",NAVY)
-text(x1+width-10,y2+6,"UML   →",10.7,"B",TEAL,"r")
-jump(x1,y2,width,height,11)
+text(x1+10,y2+6,"UML   →",10.7,"B",TEAL)
+text(x1+width/2-5,y2+6,"Кратность",11.4,"B",NAVY,"c")
+text(x1+width-10,y2+6,"Все 18   →",10.7,"B",TEAL,"r")
+jump(x1+width-64,y2,64,head,28)
+jump(x1,y2,57,head,11)
 line(x1+9,y2+head,x1+width-9,y2+head,LINE,.8)
 for i,(n,title) in enumerate([("1","ровно один"),("0..1","ноль или один"),
                               ("0..*","ноль или больше"),("1..*","один или больше")]):

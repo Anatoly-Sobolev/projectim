@@ -16,7 +16,8 @@ INSERT INTO cohort VALUES
     (4,2,2,2,'Г','2027-1'),(5,2,1,3,'Д','2026-2');
 INSERT INTO coordinator_scope VALUES ('coord',1,1),('coord',1,2),('restricted',1,2),('other',4,1);
 INSERT INTO project
-    SELECT i,1,3,'П'||lpad(i::text,2,'0'),'2027-1',1,'Тестовый кейс','active'
+    SELECT i,1,3,'П'||lpad(i::text,2,'0')||CASE WHEN i=1 THEN ' · Сервис импорта' ELSE '' END,
+           '2027-1',1,CASE WHEN i=1 THEN 'Повторная загрузка списка без дублей' ELSE 'Тестовый кейс' END,'active'
     FROM generate_series(1,11) i;
 INSERT INTO student SELECT i,2,'С'||lpad(i::text,2,'0') FROM generate_series(1,39) i;
 -- Матрица из module-b/checks.py. Количество людей по реестру не оценивается.
@@ -255,7 +256,7 @@ END $$;
 SELECT d.id,count(*) AS issued_lines, d.sent_at,d.received_at FROM document d
     JOIN document_line l ON l.document_id=d.id WHERE d.id=1 GROUP BY d.id;
 ROLLBACK TO full_sheet;
-INSERT INTO project VALUES (12,1,NULL,'У00','2026-2',0,'Учебный проект','archived');
+INSERT INTO project VALUES (12,1,NULL,'У00 · Учебный проект','2026-2',0,'Учебный проект','archived');
 INSERT INTO participation VALUES (40,4,2,5,12,'2026-2','Тестировщик',NULL,false);
 SELECT student_id,term,title,role_name,cohort_id FROM center_history('coord',1,4);
 DO $$
@@ -264,6 +265,8 @@ BEGIN
     ASSERT NOT EXISTS(SELECT FROM ready_rows('other',1,1,1));
     ASSERT NOT EXISTS(SELECT FROM center_history('other',1,4));
     ASSERT (SELECT array_agg(cohort_id ORDER BY term) FROM center_history('coord',1,4))=ARRAY[5,1];
+    ASSERT (SELECT array_agg(title ORDER BY term) FROM center_history('coord',1,4))
+        =ARRAY['У00 · Учебный проект','П01 · Сервис импорта'];
     ASSERT (SELECT array_agg(role_name ORDER BY term) FROM center_history('coord',1,4))
         =ARRAY['Тестировщик','Разработчик'];
     ASSERT (SELECT public_sample IS NULL FROM track WHERE participation_id=4);
