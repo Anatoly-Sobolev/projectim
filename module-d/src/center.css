@@ -1,0 +1,94 @@
+.crm .gateway{padding:42px 44px;background-size:auto 100%}
+.gateway>div{max-width:65%}
+.gateway h1{line-height:1.04;font-size:clamp(35px,3.8vw,52px);margin:14px 0 12px}
+.gateway p{max-width:460px;margin-bottom:26px;font-size:18px}
+.gateway .primary{background:#a4f0d7;color:#123e40;padding:14px 19px;font-weight:650;font-size:15px}
+.gateway .primary:hover{background:#d4ffef;color:#103e3e}
+.brow{color:#8ce6d0;text-transform:uppercase;letter-spacing:.115em;font-size:12px;font-weight:650}
+.overline{margin:28px 0 15px}
+.roleGrid,.crmGrid,.crmStack,.peopleBar{display:grid;gap:18px;align-items:start}
+.roleGrid{grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
+.crmGrid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.launch,.pict,.crmHeader,.memberGrid,.groupPick,.sectionBar,.sectionBar button,.crmLine,.peopleBar{display:flex;align-items:center}
+.launch{padding:22px;text-align:left;gap:16px;justify-content:space-between;font-size:19px;letter-spacing:-.02em;color:var(--navy);font-weight:650;transition:box-shadow .16s,border-color .16s}
+.launch:hover,.featured:hover{color:var(--teal);border-color:#8ecdc0}
+.launch:hover{box-shadow:0 6px 12px #163c4c0a}
+.launch>span:nth-child(2){flex:1}
+.launch small,.featured small,.crmLine small,.cover small{display:block;letter-spacing:0;margin-top:3px}
+.pict{flex:none;width:48px;height:48px;justify-content:center;border-radius:14px;background:#d9f4ed;color:var(--teal)}
+.launch:nth-child(2) .pict{background:#e5edfc;color:#345a8a}
+.launch:nth-child(3) .pict{background:#fff0d4;color:#95600e}
+.featured{display:block;text-align:left;padding:13px 0 7px;font-size:16px;width:100%}
+.crmHeader,.sectionBar,.crm .apart,.groupPick,.peopleBar,.memberGrid{gap:10px;flex-wrap:wrap}
+.crmHeader{justify-content:space-between;margin-bottom:16px}
+.crmHeader h1{font-size:30px}
+.crmHeader span{color:var(--muted);font-size:14px}
+.sectionBar{gap:5px;margin:0 0 20px;align-items:stretch}
+.sectionBar button{gap:8px;font-size:14px;padding:12px 14px;border-radius:10px;color:var(--muted)}
+.sectionBar button:hover{background:white}
+.sectionBar .current,.sectionBar .current:hover{background:var(--navy);color:white}
+.crm .console{padding:30px 36px;margin-bottom:20px}
+.console h1{font-size:38px}
+.memberGrid,.groupPick,.peopleBar{margin:10px 0 18px}
+.memberGrid .secondary{min-width:49px;flex:1;padding:8px 10px}
+.crmTitle{margin:0 0 16px}
+.crm .box h3{line-height:1.37}
+.crm .box .rowLink:disabled{opacity:1;color:inherit}
+.crm .box .rowLink:disabled:hover{background:none}
+.crm .cover{margin-bottom:19px;border:1px solid #c8e6e1;background:linear-gradient(112deg,#e1f3ef,#f7fcfc)}
+.cover .brow{color:var(--teal);display:block;margin-bottom:8px}
+.cover h2{font-size:28px}
+.crm .box p{overflow-wrap:anywhere}
+.crmLine{align-items:flex-start;flex-direction:column;gap:5px;border-top:1px solid var(--rule);padding:14px 0;font-size:14px;overflow-wrap:anywhere}
+.crmLine:last-child{padding-bottom:0}
+.crmLine.apart{flex-direction:row}
+.crmLine>.apart{width:100%}
+.crmLine .response{background:#f2f7fa;padding:14px;width:100%;margin-top:7px;border-radius:12px}
+.crmLine p{margin:4px 0}
+.crmLine .response p:last-child{margin-top:12px}
+.pendingTag{border-radius:8px;background:#fff0d5;color:#8b4e00;font-size:13px;padding:4px 8px}
+.crm .check{margin:16px 0}
+.projectSelect{max-width:100%;flex:1 1 270px}
+.crm .actions.crmTitle{align-items:flex-end}
+.peopleBar .search{flex:1 1 275px;border:1px solid var(--rule)}
+.peopleBar select{max-width:100%;width:auto;flex:1 1 220px}
+.findList{margin-bottom:18px;max-height:300px;overflow:auto}
+.progress{background:#edf1f4;border-radius:10px;height:9px;overflow:hidden;margin:14px 0}
+.progress i{display:block;background:var(--teal);height:100%}
+.bigNumber{font-size:36px;color:var(--teal);display:block;margin:20px 0}
+.crm .badge{white-space:normal}
+.crm .rowLink{line-height:1.45}
+.crm select,.crm input,form select,form input{min-width:0;max-width:100%}
+@media(max-width:1100px){
+ .site .wrap,nav{gap:15px}.site .place{display:none}.launch{padding:17px;gap:10px}.sectionBar button{font-size:13px;padding:10px;gap:5px}
+ .crm .gateway{background-position:right -80px center;background-size:auto 85%;padding:32px}
+ .gateway>div{max-width:65%}.gateway p{max-width:80%}
+}
+@media(max-width:930px){
+ nav button svg{display:none}.roleGrid{gap:10px}.launch{font-size:16px;padding:14px}.launch>svg{display:none}.launch small{font-size:12px}.pict{width:37px;height:37px}
+ .sectionBar{gap:5px}.sectionBar button{background:white;border:1px solid var(--rule)}
+ .crmGrid,.crmStack{gap:12px}.sectionBar button svg{display:none}.crm .gateway{background-size:475px auto}
+}
+@media(max-width:760px){
+ .sheetLayout .crmStack{grid-row:1}
+ .crm .gateway{position:relative;background-size:420px auto;background-position:right -90px center;padding:25px}
+ .crm .gateway:before{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#102e46 0%,#102e46 36%,#102e4699 62%,transparent 86%);pointer-events:none}
+ .gateway>div{position:relative;max-width:88%}.gateway p{font-size:15px}
+ .crmGrid{grid-template-columns:1fr}.roleGrid{grid-template-columns:1fr}.launch>svg{display:block}
+ .roleGrid .launch{gap:14px;padding:14px 15px}.launch small{font-size:13px}.pict{width:42px;height:42px}
+ .site .wrap,nav{gap:9px}.site .login{padding-inline:9px}
+}
+@media(max-width:680px){
+ .site .wrap{gap:0}.site nav{width:100%;justify-content:space-between;gap:4px}.site nav button{gap:3px;font-size:14px}
+ .site nav:has(button:nth-child(4)) button{font-size:clamp(11px,3.25vw,14px)}
+ .site nav i{padding:1px 4px;font-size:10px}.crm .gateway{padding:22px 18px;background-position:right -45px top 2px;background-size:320px auto}
+ .gateway>div{max-width:none}.gateway h1{font-size:29px;max-width:76%;margin:12px 0}.gateway p{max-width:78%;font-size:14px;margin-bottom:18px}
+ .gateway .primary{font-size:14px;padding:12px 14px}.brow{font-size:10px;letter-spacing:.08em}.overline{margin:21px 0 12px}
+ .crmHeader h1,.cover h2{font-size:23px}.crmHeader{gap:5px;margin-bottom:12px}.crmHeader span{font-size:12px}
+ .groupPick,.sectionBar{gap:6px;margin-bottom:14px}.sectionBar button,.groupPick button{flex:1 1 auto;padding:9px 10px;font-size:12px;min-height:38px;justify-content:center}
+ .crm .box{padding:17px}.crm .box h3{font-size:17px}.crm .box p{font-size:14px}
+ .peopleBar{display:grid;grid-template-columns:1fr auto;gap:8px}.peopleBar .search{grid-column:1/-1}.peopleBar select{width:100%;font-size:14px}
+ .crm .actions{gap:9px}.crm .secondary,.crm .primary{font-size:13px;padding:10px 12px}.crm .actions button{flex-grow:1}.crm .textBtn{text-align:left}
+ .crm .rowLink{font-size:14px}.crm .console{padding:20px}.crm .console h1{font-size:25px}
+}
+@media(max-width:380px){.site nav:has(button:nth-child(4)) button{font-size:11px}.gateway h1{font-size:26px}.sectionBar button{padding-inline:7px}.site .login{font-size:12px}.crm .box{padding:14px}.crm .gateway{background-position:right -70px top}.crm .hero p{max-width:74%}}

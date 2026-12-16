@@ -5,6 +5,13 @@ import {Modal,Empty,Note} from './ui'
 import {SearchBox} from './calendar'
 
 const room=new URLSearchParams(location.search).get('room')
+export async function getSheet(id:number){
+ const result=await fetch('/api/document/'+id,{headers:room?{'X-Projectim-Room':room}:{}})
+ if(!result.ok)throw Error('Ведомость недоступна для этой роли')
+ const href=URL.createObjectURL(await result.blob())
+ const a=document.createElement('a');a.href=href;a.download='sheet-'+id+'.xlsx';a.click()
+ setTimeout(()=>URL.revokeObjectURL(href),30000)
+}
 export async function api(path:string,body?:object){
  const isForm=body instanceof FormData
  const resp=await fetch('/api/'+path,{method:body?'POST':'GET',headers:{'X-Projectim':'1',...(room?{'X-Projectim-Room':room}:{}),...(!isForm&&body?{'Content-Type':'application/json'}:{})},body:isForm?body:body?JSON.stringify(body):undefined})
@@ -86,8 +93,9 @@ export function Editor({s,change,item,close}:{item?:Item;close:()=>void}&Context
  }
  return <Modal title={item?'Правка события № '+item.id:'Новое мероприятие'} close={close}><form onSubmit={submit}>
  <label>Наименование мероприятия<input required name="title" defaultValue={item?.title} maxLength={180}/></label>
- <div className="sides"><label>Начало<input required type="date" name="start" value={start} onChange={e=>{date(e.target.value);if(end<e.target.value)until(e.target.value)}}/></label><label>Окончание<input required type="date" min={start} name="end" value={end} onChange={e=>until(e.target.value)}/></label></div>
- <div className="sides"><label>Время в Омске<input type="time" name="time" defaultValue={item?.time||'10:00'}/></label><label>Формат<input name="kind" required defaultValue={item?.kind||'Встреча'} list="kinds"/></label></div>
+ {item?.project&&<Note>Дату защиты меняет координатор в паспорте проекта. Остальные поля можно уточнить здесь.</Note>}
+ <div className="sides"><label>Начало<input required readOnly={!!item?.project} type="date" name="start" value={start} onChange={e=>{date(e.target.value);if(end<e.target.value)until(e.target.value)}}/></label><label>Окончание<input required readOnly={!!item?.project} type="date" min={start} name="end" value={end} onChange={e=>until(e.target.value)}/></label></div>
+ <div className="sides"><label>Время в Омске<input type="time" name="time" readOnly={!!item?.project} defaultValue={item?.time??'10:00'}/></label><label>Формат<input name="kind" required defaultValue={item?.kind||'Встреча'} list="kinds"/></label></div>
  <datalist id="kinds">{[...new Set(s.events.map(e=>e.kind))].map(k=><option key={k}>{k}</option>)}</datalist>
  <label>Место<input name="place" defaultValue={item?.place} placeholder="Площадка или онлайн"/></label>
  <label>Участники через запятую<input required name="audience" defaultValue={item?.audience.join(', ')} placeholder="Школьники, Студенты, Специалисты"/></label>
@@ -133,6 +141,7 @@ function Share({s,change}:Context){
 
 export function Admin({s,change}:Context){
  const [tab,go]=useState(0),[weights,set]=useState<Weights>(s.weights),[reset,ask]=useState(false)
+ const [role,assign]=useState<keyof typeof roles>('partner'),[blank,empty]=useState(false)
  const sum=keys.reduce((a,k)=>a+weights[k],0)
  function user(e:FormEvent<HTMLFormElement>){
   e.preventDefault()
@@ -151,12 +160,14 @@ export function Admin({s,change}:Context){
  <button className="secondary" onClick={()=>change('admin/refresh',{})}><RefreshCw size={17}/>Обновить из источника</button><hr/><h3>Другой снимок реестра</h3><Upload s={s} change={change} registry/></>}
  {tab===2&&<>{!s.shared&&<Share s={s} change={change}/>}<h2>Регистрация пользователя</h2><p className="muted small">Используйте только учебные данные. Вход доступен здесь и по общей ссылке этого календаря.</p>
  <form onSubmit={user}><label>Логин<input required name="login" autoComplete="off" minLength={3} maxLength={32}/></label><label>Пароль<input required minLength={8} maxLength={128} type="password" autoComplete="new-password" name="password" placeholder="От 8 символов"/></label>
- <label>Роль<select name="role">{(['partner','moderator','admin'] as const).map(k=><option key={k} value={k}>{roles[k]}</option>)}</select></label>
+ <label>Роль<select name="role" value={role} onChange={e=>assign(e.target.value as keyof typeof roles)}>{(['partner','moderator','admin','coord','student','chair','customer'] as const).map(k=><option key={k} value={k}>{roles[k]}</option>)}</select></label>
+ {s.scopes?.[role]&&<label>Область доступа<select name="scope" required key={role}>{s.scopes[role].map(k=><option key={k} value={k}>{k==='all'?'Весь центр':role==='coord'||role==='chair'?'Кафедра '+k:role==='student'?'Вуз '+k.replace(':',' · '):k}</option>)}</select></label>}
+ <div className="sides"><label>Срок назначения<input name="until" type="date" min={s.today}/></label><label>Основание<input name="basis" required defaultValue="Учебный доступ"/></label></div>
  <button className="primary"><UserRoundPlus size={17}/>Создать пользователя</button></form>
- {s.users?.map(u=><div key={u.login} className="rowLink"><b>{u.login}</b><span>{roles[u.role]}</span></div>)}</>}
+ {s.users?.map(u=><div key={u.login} className="rowLink"><span><b>{u.login}</b> · {roles[u.role]} {u.scope}<small>{u.basis} {u.until&&u.until!=='9999-12-31'&&'до '+asLocal(u.until)}</small></span>{u.revoked?'Отозван':u.login!==s.login&&<button className="textBtn" onClick={()=>change('admin/revoke',{login:u.login})}>Отозвать</button>}</div>)}</>}
  {tab===3&&<><h2>Последние действия</h2>{s.audit?.map((e,i)=><p key={i}><small>{e.at} · {e.who}</small><br/>{e.what}</p>)}{!s.audit?.length&&<p>Изменений ещё не было.</p>}
- {!s.shared&&<><hr/><button className="secondary" onClick={()=>ask(true)}>Восстановить демоданные</button></>}</>}
+ {!s.shared&&<><hr/><div className="actions"><button className="secondary" onClick={()=>{empty(false);ask(true)}}>Восстановить демоданные</button><button className="secondary" onClick={()=>{empty(true);ask(true)}}>Начать с пустого реестра</button></div></>}</>}
  </div>
- {reset&&<Modal title="Вернуть исходный пример?" close={()=>ask(false)}><p>Пользователи, новые события, настройки и журнал этого пространства будут удалены.</p><button className="primary" onClick={()=>change('admin/reset',{confirm:'reset'},()=>location.reload())}>Восстановить демоданные</button></Modal>}
+ {reset&&<Modal title={blank?'Начать без участников?':'Вернуть исходный пример?'} close={()=>ask(false)}><p>Все изменения центра, пользователи, общая ссылка и журнал этого пространства будут удалены. {blank&&'Для загрузки списка сначала согласуйте правила группы А.'}</p><button className="primary" onClick={()=>change('admin/reset',{confirm:'reset',blank},()=>location.reload())}>Подтвердить сброс</button></Modal>}
  </>
 }

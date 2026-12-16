@@ -1,0 +1,211 @@
+import {useState,type ReactNode} from 'react'
+import {ArrowRight,ArrowUpRight,BookOpen,CalendarDays,ChartNoAxesColumn,Check,ChevronRight,Clock3,Download,FileText,FolderOpen,GraduationCap,Landmark,Plus,Users,Building2,Send,BriefcaseBusiness,ClipboardCheck} from 'lucide-react'
+import {Note,Empty} from './ui'
+import {SearchBox} from './calendar'
+import {roles,norm,dateText,asLocal,type State,type Role,type Item} from './model'
+import {type Change,getSheet} from './work'
+import {CenterForm,RosterImport} from './center-forms'
+import {last,desc,dt,type Group,type CenterData,type Project,type Member,type Doc,type Section,type FormName,type FormInfo} from './center-model'
+import './center.css'
+
+type SelectRole='coord'|'student'|'chair'|'customer'
+const roleCards=[['student','Сроки, практика и мои работы',GraduationCap],['chair','Группа А и ведомости',Landmark],['customer','Заказ П01 и приёмка',BriefcaseBusiness]] as const
+const sections=[['home','Обзор',FolderOpen],['groups','Организации',Landmark],['import','Импорт',FileText],['project','Проекты',BriefcaseBusiness],['people','Студенты',Users],['sheet','Ведомости',ClipboardCheck],['stats','Аналитика',ChartNoAxesColumn]] as const
+type Prompt=(name:FormName,more?:Partial<FormInfo>)=>void
+type Base={p:CenterData;prompt:Prompt;change:Change}
+export function Entrance({s,enter,open,calendar,rank}:{s:State;enter:(role:SelectRole)=>void;open:(e:Item)=>void;calendar:()=>void;rank:()=>void}){
+ const defense=s.events.find(e=>e.project==='П01')
+ return <div className="crm">
+ <section className="hero gateway"><div>
+ <span className="brow">Омская область · Учебная среда</span>
+ <h1>Единый проектный центр</h1>
+ <p>Проекты, практика и защиты студентов из разных учебных групп</p>
+ <button className="primary" onClick={()=>enter('coord')}>{s.shared?'Войти в центр':'Кабинет координатора'} <ArrowRight size={18}/></button>
+ </div></section>
+ {!s.shared&&<><h2 className="overline">Личные кабинеты</h2><div className="roleGrid">
+ {roleCards.map(([role,hint,Icon])=><button key={role} className="pane launch" onClick={()=>enter(role)}><span className="pict"><Icon/></span><span>{roles[role]}<small>{hint}</small></span><ChevronRight size={18}/></button>)}</div></>}
+ <h2 className="overline">ИТ-образование в регионе</h2>
+ <div className="crmGrid"><section className="pane box"><div className="apart"><h3>Открытая защита</h3><span className="badge">П01</span></div>
+ {defense&&<button className="featured" onClick={()=>open(defense)}><strong>{defense.title}</strong><small>{dateText(defense.start,true)} · {defense.time} по Омску · v{defense.version}</small></button>}
+ <button className="textBtn" onClick={calendar}><CalendarDays size={17}/>Все мероприятия <ArrowRight size={17}/></button></section>
+ <section className="pane box"><div className="apart"><h3>Партнёры региона</h3><span className="badge">{s.companies.length} компаний</span></div>
+ <p>Рейтинг строится на учебных мероприятиях. В календаре отмечены события десяти лидеров.</p>
+ <button className="textBtn" onClick={rank}><ChartNoAxesColumn size={17}/>Рейтинг ИТ-компаний <ArrowRight size={17}/></button></section></div>
+ </div>
+}
+
+function Period({value}:{value:string}){return <>{dateText(value.slice(0,10),true)} · {value.slice(11,16)}</>}
+function ActionTitle({title,extra}:{title:string;extra?:ReactNode}){return <div className="apart crmTitle"><h2>{title}</h2>{extra}</div>}
+function GroupSelect({groups,value,set}:{groups:Group[];value:string;set:(g:string)=>void}){
+ return <div className="groupPick">{groups.map(g=><button key={g.code} className={'secondary '+(value===g.code?'chosen':'')} onClick={()=>set(g.code)}>Группа {g.code}</button>)}</div>
+}
+function Deliveries({project,prompt}:{project:Project;prompt?:Prompt}){
+ return <section className="pane box"><ActionTitle title="Версии поставки" extra={prompt&&<button className="secondary" onClick={()=>prompt('delivery')}><Plus size={16}/>Поставка</button>}/>
+ {!project.deliveries.length&&<p>Поставки пока не зарегистрированы.</p>}
+ {desc(project.deliveries).map(d=><div className="crmLine" key={d.v}><div className="apart"><strong>v{d.v} · {d.title}</strong><span className={d.result==='Принято'?'badge':'pendingTag'}>{d.result}</span></div>
+ <span>{d.criterion}</span><small>{d.author} · {d.source} · {dt(d.at)}</small></div>)}</section>
+}
+function Works({m,prompt}:{m:Member;prompt?:Prompt}){
+ return <section className="pane box"><ActionTitle title="Вклад и решения" extra={prompt&&<button className="secondary" onClick={()=>prompt('work')}><Plus size={16}/>Версия работы</button>}/>
+ {prompt&&m.work.length>0&&<div className="actions"><button className="primary" onClick={()=>prompt('review')}>Внести отзыв</button>
+ <button className="secondary" disabled={!last(m.work).reviews.length} onClick={()=>prompt('grade')}>Решение преподавателя</button>
+ <button className="textBtn" onClick={()=>prompt('request')}>Запросить отзыв</button></div>}
+ {m.requests.map(r=><p className="small" key={r.v}>{r.expert} · до {dt(r.due)} · {r.done?'Отзыв получен':'Запрос зарегистрирован'}</p>)}
+ {!m.work.length&&<p>Пока нет версий работы.</p>}
+ {desc(m.work).map(w=><div className="crmLine" key={w.v}><h3>v{w.v} · {w.title}</h3><span>{w.proof}</span><small>{dt(w.at)} · внёс {w.by}</small>
+ {!w.reviews.length&&<span className="pendingTag">Нужен отзыв эксперта</span>}
+ {desc(w.reviews).map(r=><div className="response" key={r.v}>
+ <b>{r.score} / 100 · {r.author}</b><p>{r.comment}</p><small>Отзыв v{r.v} · {r.source} · {dt(r.at)} · внёс {r.by}</small>
+ {desc(w.grades).filter(g=>g.review===r.v).map(g=><p key={g.v}><strong>{g.decision}</strong> · {g.author}<small>Редакция {g.v} · {g.source} · {dt(g.at)} · внёс {g.by}</small></p>)}
+ </div>)}</div>)}</section>
+}
+function Profile({p,m,prompt,related}:{p:CenterData;m:Member;prompt?:Prompt;related?:()=>void}){
+ const info=m.projectInfo||p.projects?.find(x=>x.code===m.project)
+ const practice=m.practice
+ const date=m.projectInfo?.date||(info&&last(info.schedule).at)
+ const archives=p.archives.filter(a=>a.uni===m.uni&&a.code===m.code)
+ return <><section className="pane box cover">
+ <span className="brow">Вуз {m.uni} · {m.code} · Группа {m.group} · {m.term}</span>
+ <h2>{m.project} · {info?.title}</h2>
+ {date&&<p><b>Защита · <Period value={date}/></b> по Омску · v{m.projectInfo?.version||last(info.schedule).v}</p>}
+ <small>Загрузить работу до {dt(info?.deadline)} · {m.role} · {m.projectInfo?.size||info?.team.length} в команде</small>
+ {related&&<button className="textBtn" onClick={related}>Перейти в проект <ArrowRight size={15}/></button>}
+ </section><div className="crmGrid">
+ <div className="crmStack"><section className="pane box"><ActionTitle title="Практика" extra={prompt&&<button className="textBtn" onClick={()=>prompt('practice')}>Изменить</button>}/>
+ {practice?<><h3>{asLocal(practice.start)} — {asLocal(practice.end)}</h3><p>{practice.mentor} · {practice.basis}</p></>:<p>Сроки ещё не назначены.</p>}
+ <small>Практика сохраняет свои сроки при переносе защиты.</small></section>
+ <section className="pane box"><h2>История по семестрам</h2>
+ {p.members.filter(x=>x.code===m.code&&x.uni===m.uni).concat(archives).map((a,i)=><div className="crmLine" key={i}><strong>{a.term} · {a.project} · Группа {a.group}</strong>{a.role}<small>{a.title||a.basis}</small></div>)}
+ {!prompt&&<Note>Заметили ошибку? Обратитесь к координатору центра и укажите вуз, код студента и семестр. Подтверждать перенос защиты не нужно.</Note>}</section>
+ </div><Works m={m} prompt={prompt}/></div></>
+}
+
+function Defense({p,project,change,prompt,person}:Base&{project:Project;person:(uid:string)=>void}){
+ const [fault,fail]=useState(false)
+ const item=last(project.schedule),q=item.queue,team=p.members.filter(m=>m.project===project.code)
+ const groups=[...new Set(team.map(m=>m.group))]
+ const received=q.filter(x=>x.receipt).length
+ const count=(until:string)=>q.filter(x=>x.receipt&&x.receipt.slice(0,19)<until+':00').length
+ const [showHistory,expand]=useState(false)
+ return <><section className="pane box cover"><span className="brow">{project.order?'Заказ компании':'Учебный проект'} · Уровень {project.level} · {project.term}</span>
+ <div className="apart"><h2>{project.code} · {project.title}</h2><span className="badge">{team.length} в команде</span></div>
+ <p>{project.goal}</p><small>Заказчик · {project.customer} · Загрузить работу до {dt(project.deadline)}</small></section>
+ <div className="crmGrid"><div className="crmStack">
+ <section className="pane box"><ActionTitle title={'Защита · v'+item.v} extra={project.writable&&!item.actual&&<button className="primary" onClick={()=>prompt('move')}>Перенести защиту</button>}/>
+ <h3><Period value={item.at}/></h3><p>{item.reason} · Омск, UTC+6</p>
+ {item.actual?<p>Фактическое начало · {dt(item.actual)}</p>:project.writable&&<button className="textBtn" onClick={()=>prompt('actual')}>Указать фактическое начало</button>}
+ <div><button className="textBtn" onClick={()=>expand(!showHistory)}>{showHistory?'Скрыть историю':'История версий'} · {project.schedule.length}</button></div>
+ {showHistory&&desc(project.schedule).map(r=><div className="crmLine" key={r.v}><strong>v{r.v} · {dt(r.at)}</strong><small>{r.reason} · {r.who} · квитанций {r.queue.filter(x=>x.receipt).length} из {r.queue.length} · снято {r.queue.filter(x=>x.status==='Снято').length}</small></div>)}</section>
+ <section className="pane box"><h2>Состав команды</h2><p className="muted">{groups.map(g=>g+' · '+team.filter(m=>m.group===g).length).join('   /   ')}</p>
+ {team.map(m=><button key={m.uid} className="rowLink" onClick={()=>person(m.uid)}><b>{m.code}</b><span>{m.role}<small>Группа {m.group} · {m.mentor} · {m.basis}</small></span><ChevronRight size={17}/></button>)}</section>
+ </div><div className="crmStack">{project.writable?<><section className="pane box">
+ <ActionTitle title="Оповещения" extra={<span className="badge">{received} из {q.length}</span>}/>
+ {!q.length?<p>При переносе создадим очередь только для участников проекта. Ответ студентов не требуется.</p>:<>
+ <p className="small">До планового старта · {count(item.at)} из {q.length}{item.actual&&<> · До фактического · {count(item.actual)} из {q.length}</>}</p>
+ {q.some(x=>x.attempts<3&&!x.receipt)&&<><button className="primary" onClick={()=>change('center/dispatch',{project:project.code,revision:item.v,failure:fault})}><Send size={15}/>{q.some(x=>x.attempts)?'Повторить отправку':'Запустить учебный канал'}</button>
+ <label className="check"><input type="checkbox" checked={fault} onChange={e=>fail(e.target.checked)}/>Имитировать сбой С07 при повторах</label></>}
+ {q.map(r=><div className="crmLine" key={r.uid}><div className="apart"><b>{r.code} · {r.group}</b><span className={r.receipt?'badge':'pendingTag'}>{r.status}</span></div>
+ <small>Попыток · {r.attempts}{r.receipt&&' · '+dt(r.receipt)+' · '+r.via+' · '+r.basis+' · '+r.actor}</small>
+ {!r.receipt&&r.attempts>=3&&<button className="textBtn" onClick={()=>prompt('reserve',{row:r})}>Внести резервную связь</button>}</div>)}
+ <small>Имитатор канала. У С07 первая отправка без квитанции. Реальных сообщений нет.</small></>}
+ </section><Deliveries project={project} prompt={prompt}/></>:<Note>Для переноса и поставок нужен доступ ко всем кафедрам проекта.</Note>}</div></div></>
+}
+
+function SheetView({p,g,change,prompt,person,readOnly=false}:Base&{g:Group;person:(id:string)=>void;readOnly?:boolean}){
+ const sh=p.sheets[g.code],rule=last(g.rules)
+ const [filter,set]=useState(false),[error,alert]=useState('')
+ const docs=p.docs.filter(d=>d.group===g.code)
+ async function download(d:Doc){try{await getSheet(d.id)}catch(e){alert((e as Error).message)}}
+ return <div className="crmGrid sheetLayout"><section className="pane box"><ActionTitle title={rule?.form||'Нет правил'} extra={<span className="badge">Готово {sh.ready} из {sh.total}</span>}/>
+ {rule&&<small>Кафедра {g.dept} · v{rule.v} · до {dt(rule.due)}</small>}
+ <div className="progress"><i style={{width:(sh.total?100*sh.ready/sh.total:0)+'%'}}/></div>
+ <label className="check"><input type="checkbox" checked={filter} onChange={e=>set(e.target.checked)}/>Только спорные строки</label>
+ {sh.rows.filter(r=>!filter||r.reason).map(r=><button key={r.uid} className="rowLink" disabled={readOnly} onClick={()=>person(r.uid)}>
+ <b>{r.code}</b><span>{r.project} · работа {r.work?'v'+r.work:'—'}<small>{r.reason||r.score+' баллов · '+r.decision}</small></span>{r.reason?<Clock3 size={17}/>:<Check size={18}/>}</button>)}
+ </section><div className="crmStack">{!readOnly&&<section className="pane box"><h2>Сверка версий · {sh.ready} из {sh.total}</h2>
+ <p>{sh.ready<sh.total?'Для выпуска нужны все строки. Откройте студента, чтобы внести недостающее решение.':sh.verified?'Состав и редакции проверены. Можно выпускать комплект.':'Сверьте состав и актуальные версии решений.'}</p>
+ <div className="actions"><button className="secondary" disabled={!sh.total} onClick={()=>change('center/verify',{group:g.code})}>Проверить комплект</button>
+ <button className="primary" disabled={!sh.verified||!sh.total||sh.ready!==sh.total} onClick={()=>prompt('issue')}>Выпустить полный комплект</button></div>
+ {sh.draft&&<p className="small">Сверка от {dt(sh.draft.at)} · {sh.verified?'актуальна':'нужна повторная проверка'}</p>}
+ {p.full&&sh.ready<sh.total&&<button className="textBtn" onClick={()=>prompt('complete')}>Добавить недостающие решения из примера</button>}</section>}
+ <section className="pane box"><h2>Передача и получение</h2>
+ {!docs.length&&<p>У группы ещё нет выпущенной ведомости.</p>}
+ {error&&<p className="error">{error}</p>}
+ {docs.map(d=><div className="crmLine" key={d.id}><div className="apart"><b>Комплект № {d.id}</b><span className="badge">{d.received?'Получено':'Передано'}</span></div>
+ <small>{dt(d.sent)} · {d.source} · правила v{d.rule.v}</small>
+ {d.received&&<span>{dt(d.received)} · {d.receipt}<small>Запас до срока · {(Date.parse(d.rule.due+'+06:00')-Date.parse(d.received+'+06:00'))/60000} мин</small></span>}
+ <div className="actions"><button className="secondary" onClick={()=>download(d)}><Download size={16}/>Скачать XLSX</button>
+ {!readOnly&&!d.received&&<button className="textBtn" onClick={()=>prompt('receive',{doc:d})}>Отметить получение</button>}</div></div>)}</section>
+ </div></div>
+}
+
+function Groups({g,prompt}:{g:Group;prompt:Prompt}){
+ return <section className="pane box"><ActionTitle title={'Кафедра '+g.dept+' · Группа '+g.code} extra={<button className="primary" onClick={()=>prompt('rules')}>{g.open?'Новая редакция':'Согласовать правила'}</button>}/>
+ <p>Вуз {g.uni} · {g.term} · {g.open?'Поток открыт':'Черновик'}</p>
+ {!g.open&&<Note>До импорта укажите форму, срок, контакт и основание согласования.</Note>}
+ {desc(g.rules).map(r=><div className="crmLine" key={r.v}><h3>v{r.v} · {r.form}</h3>
+ <span>Срок · {dt(r.due)} · {r.accept?'С приёмкой заказчика':'Приёмка не обязательна'}</span>
+ <small>{r.contact} · {r.basis} · {r.by} · {dt(r.at)}</small></div>)}</section>
+}
+
+function Metrics({p,g,prompt}:{p:CenterData;g:Group;prompt:Prompt}){
+ const a=p.metrics
+ return <div className="crmGrid"><section className="pane box"><h2>Трудозатраты центра</h2>
+ <strong className="bigNumber">{a.per100===null?'Нет данных':a.per100+' мин'}</strong>
+ <p>На 100 записей · {a.entries} строк. В работе {a.active} мин, ожидание {a.waiting} мин. В расчёт входит только активная работа.</p>
+ <button className="primary" onClick={()=>prompt('time')}>Добавить замер · Группа {g.code}</button>
+ {desc(p.measurements).map((x,i)=><div className="crmLine" key={i}><b>{x.group} · {x.n} строк</b><small>Работа {x.active} мин · ожидание {x.wait} мин · {dt(x.at)}</small></div>)}</section>
+ <section className="pane box"><h2>Комплекты в срок</h2>
+ <strong className="bigNumber">{a.onTime===null?'Нет данных':a.onTime+' %'}</strong>
+ <p>Кафедра получила до срока {a.timely} из {a.issued} выданных комплектов.</p>
+ <h3>По группам</h3>{Object.entries(p.sheets).map(([k,v])=><div key={k} className="crmLine apart"><span>Группа {k}</span><b>Готово {v.ready} из {v.total}</b></div>)}</section></div>
+}
+
+export function Center({s,change}:{s:State;change:Change}){
+ const p=s.center!,groups=Object.values(p.groups||{})
+ const [section,go]=useState<Section>('home'),[gc,group]=useState('А'),[pc,project]=useState('П01'),[uid,select]=useState('2:С04:П01')
+ const [f,form]=useState<FormInfo>(),[q,query]=useState('')
+ const g=p.groups?.[gc]||groups[0]
+ const m=p.members?.find(x=>x.uid===uid)||p.members?.[0]
+ const obj=p.projects?.find(x=>x.code===pc)||p.projects?.[0]
+ const prompt:Prompt=(name,more)=>form({name,...more})
+ const base={p,prompt,change}
+ const jump=(k:Section)=>{go(k);query('');window.scrollTo(0,0)}
+ const person=(code:string)=>{select(code);jump('people')}
+ const passport=(code:string)=>{project(code);jump('project')}
+ const pick=<GroupSelect groups={groups} value={g?.code} set={group}/>
+ if(s.role==='student')return <div className="crm"><ActionTitle title="Мои проекты"/>{p.members.length>1&&<div className="groupPick">{p.members.map(x=><button className="secondary" key={x.uid} onClick={()=>select(x.uid)}>{x.project}</button>)}</div>}{m?<Profile p={p} m={m}/>:<Empty>Нет назначений. Обратитесь к координатору.</Empty>}</div>
+ if(s.role==='customer')return <div className="crm"><ActionTitle title="Мой заказ"/>{p.orders.map(o=><div key={o.code}><section className="pane box cover"><h2>{o.code} · {o.title}</h2><p>{o.goal}</p><small>Решение и основание передайте координатору центра.</small></section><Deliveries project={o}/></div>)}</div>
+ if(!g)return <Empty>Для этого назначения нет доступных групп.</Empty>
+ if(s.role==='chair')return <div className="crm"><ActionTitle title="Мои группы"/>{pick}<SheetView {...base} g={g} person={()=>{}} readOnly/></div>
+ const a=p.sheets[g.code],plan=obj&&last(obj.schedule)
+ const found=p.members.filter(x=>norm([x.code,x.uni,x.group,x.role,x.project].join(' ')).includes(norm(q)))
+ return <div className="crm"><div className="crmHeader"><h1>Проектный центр</h1><span>Учебная среда · {s.login} · Омск</span></div>
+ <div className="sectionBar">{sections.map(([key,title,Icon])=><button key={key} className={section===key?'current':''} onClick={()=>jump(key)}><Icon size={16}/>{title}</button>)}</div>
+ {section==='home'&&<>
+ {obj&&plan&&<section className="hero gateway console"><div><span className="brow">{obj.code} · {obj.term} · Защита v{plan.v}</span>
+ <h1>{obj.title}</h1><p><Period value={plan.at}/> по Омску</p>
+ <button className="primary" onClick={()=>passport(obj.code)}>Паспорт проекта <ArrowRight size={17}/></button></div></section>}
+ <div className="crmGrid"><section className="pane box"><ActionTitle title="Мои действия"/>
+ <button className="rowLink" onClick={()=>jump('import')}><Users/><span>Реестр · {p.members.length} участий<small>Проектов {p.projects.length} · Группы {groups.map(x=>x.code+' '+p.sheets[x.code].total).join(', ')}</small></span><ChevronRight/></button>
+ {m&&<button className="rowLink" onClick={()=>person(m.uid)}><BookOpen/><span>Карточка {m.code}<small>История, практика и решения</small></span><ChevronRight/></button>}
+ <button className="rowLink" onClick={()=>jump('sheet')}><ClipboardCheck/><span>Ведомость · Группа {g.code}<small>Готово {a.ready} из {a.total} · {g.open?'до '+dt(last(g.rules).due):'Согласуйте правила'}</small></span><ChevronRight/></button>
+ </section><section className="pane box"><ActionTitle title={'Команда '+(obj?.code||'')} extra={<button className="textBtn" onClick={()=>jump('project')}>Все проекты</button>}/>
+ {obj&&<><p>В проекте {obj.team.length} из {p.members.length} участий. Перенос создаст оповещения только для этой команды.</p>
+ <div className="memberGrid">{obj.team.map(uid=><button className="secondary" key={uid} onClick={()=>person(uid)}>{uid.split(':')[1]}</button>)}</div>
+ <small>Остальные {p.members.length-obj.team.length} сохранят своё расписание.</small></>}</section></div></>}
+ {section==='groups'&&<><ActionTitle title="Организации и правила" extra={p.full&&<button className="secondary" onClick={()=>prompt('group')}><Plus size={15}/>Группа</button>}/>{pick}<Groups g={g} prompt={prompt}/></>}
+ {section==='import'&&<RosterImport s={s} change={change}/>}
+ {section==='project'&&<><div className="actions crmTitle"><label className="projectSelect">Проект<select value={obj?.code} onChange={e=>project(e.target.value)}>{p.projects.map(o=><option key={o.code} value={o.code}>{o.code} · {o.title}</option>)}</select></label>
+ {p.full&&<button className="secondary" onClick={()=>prompt('project')}><Plus size={16}/>Новый проект</button>}</div>
+ {obj&&<Defense key={obj.code} {...base} project={obj} person={person}/>}</>}
+ {section==='people'&&<><div className="peopleBar"><SearchBox value={q} change={query} hint="Код, вуз, группа или проект"/>
+ <select aria-label="Выбрать участие" value={m?.uid} onChange={e=>select(e.target.value)}>{p.members.map(a=><option key={a.uid} value={a.uid}>Вуз {a.uni} · {a.code} · {a.project}</option>)}</select>
+ <button className="secondary" onClick={()=>{if(m)group(m.group);jump('sheet')}}>Ведомость <ArrowUpRight size={16}/></button></div>
+ {q&&<section className="pane box findList">{found.map(a=><button key={a.uid} className="rowLink" onClick={()=>person(a.uid)}>{a.code} · Вуз {a.uni} · {a.group} · {a.project} · {a.role}</button>)}{!found.length&&'Участий не найдено'}</section>}
+ {m?<Profile p={p} m={m} prompt={prompt} related={()=>passport(m.project)}/>:<Empty>Сначала импортируйте участников.</Empty>}</>}
+ {section==='sheet'&&<>{pick}<SheetView key={g.code} {...base} g={g} person={person}/></>}
+ {section==='stats'&&<>{pick}<Metrics p={p} g={g} prompt={prompt}/></>}
+ {f&&<CenterForm data={f} group={g} project={obj} member={m} change={change} close={()=>form(undefined)}/>}
+ </div>
+}

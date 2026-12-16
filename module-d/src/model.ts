@@ -1,5 +1,6 @@
-export type Role='guest'|'partner'|'moderator'|'admin'
-export const roles:Record<Role,string>={guest:'Гость',partner:'Партнёр',moderator:'Модератор',admin:'Администратор'}
+import type {CenterData} from './center-model'
+export type Role='guest'|'partner'|'moderator'|'admin'|'coord'|'student'|'chair'|'customer'
+export const roles:Record<Role,string>={guest:'Гость',partner:'Партнёр',moderator:'Модератор',admin:'Администратор',coord:'Координатор',student:'Студент',chair:'Кафедра',customer:'Заказчик'}
 export const metrics={
  events:'Мероприятия за всё время',recent:'Мероприятия за год',days:'Дни за всё время',
  recentDays:'Дни за год',groups:'Целевые аудитории',formats:'Форматы',months:'Месяцы активности за год'
@@ -8,11 +9,11 @@ export type Metric=keyof typeof metrics
 export type Weights=Record<Metric,number>
 export const keys=Object.keys(metrics) as Metric[]
 export type Company={name:string;short:string;inn:string;ogrn:string;score:number;rank:number;metrics:Weights}
-export type Item={id:number;title:string;kind:string;start:string;end:string;time:string;audience:string[];description:string;
+export type Item={id:number;title:string;kind:string;start:string;end:string;time:string;audience:string[];description:string;project?:string;
  organizer:string;inn:string;place:string;status:'pending'|'published'|'rejected';version:number;author:string;reason:string}
 export type Stats={total:number;active:number;outside:number;inactive:number;duplicates:number;invalid:number}
 export type State={events:Item[];companies:Company[];login:string;role:Role;weights:Weights;maxima:Weights;shared:boolean;shareCode?:string;
- today:string;since:string;version:number;release:string;users?:{role:Role;login:string}[];audit?:{at:string;who:string;what:string}[];
+ today:string;since:string;version:number;release:string;center?:CenterData;scopes?:Record<string,string[]>;users?:{role:Role;login:string;revoked:boolean;scope:string;until:string;basis:string}[];audit?:{at:string;who:string;what:string}[];
  source:{sha:string;source:string;checked:string;stats:Stats;error?:string}}
 export const toDate=(iso:string)=>new Date(iso+'T12:00:00')
 export const dateText=(iso:string,year=false)=>toDate(iso).toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:year?'numeric':undefined}).replace(' г.','')
