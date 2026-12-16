@@ -45,7 +45,7 @@ def verify_pdf():
     import pypdfium2 as pdfium
     pdf=HERE.parent/"output/pdf/21.03.pdf"
     doc=PdfReader(pdf)
-    assert len(doc.pages)==len(doc.outline)==26
+    assert len(doc.pages)==len(doc.outline)==27
     ids={p.indirect_reference.idnum:i for i,p in enumerate(doc.pages,1)}
     routes=set()
     pages=[p.extract_text() for p in doc.pages]
@@ -54,11 +54,14 @@ def verify_pdf():
         6:["З6"],7:["Режим центра"],8:["прецедентов","include"],9:["деятельности"],
         10:["последовательности","loop"],11:["классов"],12:["состояний"],
         13:["participation","notice"],14:["С04","delivery"],15:["PostgreSQL","FastAPI"],
-        16:["409"],17:["С04"],23:["С07"],24:["У00","П01"],25:["З6"],26:["UML"]
+        16:["409"],17:["С04"],20:["39 записей","38 записей","4 + 1 + 2 = 7"],
+        23:["С07"],24:["У00","П01"],25:["З6"],26:["UML"],
+        27:["Студент","Команда","Кафедра 1","Заказчик","Моя практика","Поставка принята"]
     }.items():
         for w in words:assert w in pages[i-1],(i,w)
     assert all(f"{i:02}" in pages[17+(i-1)//2] for i in range(1,11))
     links=set()
+    panels=set()
     count=0
     for i,p in enumerate(doc.pages):
         assert len(pages[i])>300
@@ -71,7 +74,14 @@ def verify_pdf():
             data=a.get_object()
             if "/Dest" in data:
                 assert data["/Dest"][0].idnum in ids
-                routes.add((i+1,ids[data["/Dest"][0].idnum]))
+                target=ids[data["/Dest"][0].idnum]
+                routes.add((i+1,target))
+                if data["/Dest"][1]=="/FitR":
+                    x1,y1,x2,y2=map(float,data["/Dest"][2:])
+                    assert 0<x1<x2<842 and 0<y1<y2<596
+                    assert float(data["/Rect"][2])<420 and float(data["/Rect"][1])>120
+                    assert x1>420 if target in (19,20) else x2<425
+                    panels.add((i+1,target))
                 count+=1
             else:
                 uri=data["/A"]["/URI"]
@@ -79,11 +89,13 @@ def verify_pdf():
                 links.add(uri)
         assert "/Annots" in p
     assert len(links)>=20 and count>=85
-    for route in [(1,17,19,20,23,24,21,22,25),(17,23),(17,24),(17,18,24)]:
+    assert panels=={(19,19),(20,20),(21,27)}
+    for route in [(1,17,19,20,23,24,21,22,25),(17,23),(17,24),(17,18,24),
+                  (1,27,17,27,7,27,21,27,24),(27,26)]:
         for pair in zip(route,route[1:]):
             assert pair in routes,pair
     with pdfium.PdfDocument(pdf) as pd:
-        for i in range(26):
+        for i in range(len(doc.pages)):
             page=pd[i]
             im=page.render(scale=1.6).to_pil()
             assert im.width>1300 and im.height>900

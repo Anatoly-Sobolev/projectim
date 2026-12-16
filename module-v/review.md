@@ -7,7 +7,7 @@
 | Пункт | Раздел | Страницы | Обсуждение | Ветка для своей работы |
 |---|---|---|---|---|
 | [В1](#в1) | Границы, структура и UML 2 | 1–2, 6–12, 25–26 | [Сводная версия](https://github.com/Anatoly-Sobolev/projectim/tree/main/module-v) | [main](https://github.com/Anatoly-Sobolev/projectim/tree/main) |
-| [В2](#в2) | UX/UI, маршруты и CRM | 17–24 | [PR 4](https://github.com/Anatoly-Sobolev/projectim/pull/4) | [module-v/yulia](https://github.com/Anatoly-Sobolev/projectim/tree/module-v/yulia) |
+| [В2](#в2) | UX/UI, маршруты и CRM | 17–24, 27 | [PR 4](https://github.com/Anatoly-Sobolev/projectim/pull/4) | [module-v/yulia](https://github.com/Anatoly-Sobolev/projectim/tree/module-v/yulia) |
 | [В3](#в3) | Данные и связи | 13–14, 25 | [PR 2](https://github.com/Anatoly-Sobolev/projectim/pull/2) | [module-v/maxim](https://github.com/Anatoly-Sobolev/projectim/tree/module-v/maxim) |
 | [В4](#в4) | Обзор и выбор аналога | 3–5 | [PR 1](https://github.com/Anatoly-Sobolev/projectim/pull/1) | [module-v/egor](https://github.com/Anatoly-Sobolev/projectim/tree/module-v/egor) |
 | [В5](#в5) | Развёртывание и интеграции | 15–16 | [PR 3](https://github.com/Anatoly-Sobolev/projectim/pull/3) | [module-v/marsel](https://github.com/Anatoly-Sobolev/projectim/tree/module-v/marsel) |
@@ -24,7 +24,7 @@
 
 **Два маршрута.** [Описание десяти экранов](ux.md). На с. 17 выберите «Проект и календарь», затем перейдите к переносу и журналу отправки. На с. 23 найдите запись, для которой нужен повтор. Сопоставьте её с экраном 06. Убедитесь, что у студента нет обязательного действия.
 
-Нажмите С04 на с. 23. На с. 24 найдите прежнюю группу и роль. Через «Открыть решения» перейдите к приёмке, затем к ведомости. Проверьте, почему на экране 09 готова одна строка, а выпуск всей группы закрыт. В своём выводе укажите конкретный переход, что было понятно с первого просмотра и какую подпись стоит уточнить.
+Нажмите С04 на с. 23. На с. 24 найдите прежнюю группу и роль. Через «Открыть решения» перейдите к приёмке, затем к ведомости. Проверьте, почему на экране 09 готова одна строка, а выпуск всей группы закрыт. На с. 27 сравните данные студента и заказчика. Переходы к соседним формам 03 → 04 и 05 → 06 используют PDF FitR. В программах без масштабирования по ссылке обе формы остаются на одной странице.
 
 ## В3
 
