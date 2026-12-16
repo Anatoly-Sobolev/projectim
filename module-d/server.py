@@ -14,22 +14,25 @@ from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, Request, HTTPException, UploadFile, Form
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.gzip import GZipMiddleware
 
-from demo import seed
+from demo import seed, add_plan_examples
+import center
+import records
+import roster
 from events import validate, parse_events, identity
 from registry import ROOT, DEFAULT_SOURCE, DEFAULT_WEIGHTS, Source, parse_registry, ranking, today, OMSK
 
 DATA = Path(os.getenv("APP_DATA", ROOT / "data"))
 DATA.mkdir(exist_ok=True, parents=True)
 registry = Source(os.getenv("REGISTRY_CSV", DEFAULT_SOURCE), DATA)
-ROLES = ("partner","moderator","admin")
-DEMO = {"partner":"Partner21!", "moderator":"Moderator21!", "admin":"Admin21!"}
+ROLES = ("partner","moderator","admin",*roster.ROLES)
+DEMO = {"partner":"Partner21!", "moderator":"Moderator21!", "admin":"Admin21!",**center.DEMO_NAMES}
 COOKIE = "projectim_session"
 TTL = 7 * 86400
-VERSION = "1.1.0"
+VERSION = "2.0.0"
 
 
 def connect():
@@ -146,7 +149,14 @@ def session(request, write=False):
             require(not write,"Сессия истекла. Обновите страницу.",401)
             state=json.loads(shared[1]) if shared else seed(registry.snapshot["companies"])
             space,login,failures,blocked=shared[0] if shared else None,"",0,0
+        add_plan_examples(state)
         role=login if login in DEMO else state["users"].get(login,{}).get("role","guest")
+        if login in ("other","restricted"):
+            role="coord"
+        if login not in DEMO and login:
+            user=state["users"].get(login,{})
+            if user.get("revoked") or user.get("until","9999-12-31")<today().isoformat():
+                login,role="","guest"
         ctx={"db":db,"key":key,"id":space,"login":login,"role":role,"state":state,
              "room":room,"hasSession":bool(row),
              "fails":failures,"blocked":blocked,"registry":state.get("registry",registry.snapshot)}
@@ -185,8 +195,15 @@ def view(ctx):
     if role=="admin":
         code=ctx["db"].execute("SELECT code FROM rooms WHERE space=?",(ctx["id"],)).fetchone()
         data["shareCode"]=code[0] if code else ""
-        data["users"]=[{"login":k,"role":v["role"]} for k,v in state["users"].items()]
+        data["users"]=[{"login":k,"role":v["role"],**{a:v.get(a) for a in ("scope","until","basis","revoked")}} for k,v in state["users"].items()]
         data["audit"]=state["audit"]
+        p=center.ensure(state)
+        departments=sorted({g["dept"] for g in p["groups"].values()})
+        data["scopes"]={"coord":["all",*departments],"chair":departments,
+            "student":sorted({m["uni"]+":"+m["code"] for m in p["members"].values()}),
+            "customer":[k for k,v in p["projects"].items() if v["order"]]}
+    if role in roster.ROLES:
+        data["center"]=center.present(ctx)
     return data
 
 
@@ -220,7 +237,7 @@ def login(request:Request, body:dict):
             valid=hmac.compare_digest(password.encode(),DEMO[name].encode())
         elif name in ctx["state"]["users"]:
             user=ctx["state"]["users"][name]
-            valid=hmac.compare_digest(password_hash(password,user["salt"]),user["hash"])
+            valid=hmac.compare_digest(password_hash(password,user["salt"]),user["hash"]) and not user.get("revoked") and user.get("until","9999-12-31")>=today().isoformat()
         if not valid:
             fails=ctx["fails"]+1
             db.execute("UPDATE sessions SET failures=?,blocked=? WHERE token=?",
@@ -273,6 +290,9 @@ def edit(request:Request,body:dict):
                 "Такое мероприятие уже есть",409)
         if event:
             require(event["status"]!="rejected","Эта заявка уже возвращена")
+            if event.get("project"):
+                require(all(event[k]==obj[k] for k in ("start","end","time")),
+                        "Перенос защиты выполняет координатор из паспорта проекта",409)
             event.update(**obj,version=event["version"]+1)
             if decision=="approve":
                 event["status"]="published"
@@ -335,8 +355,21 @@ def manage(action:str, request:Request, body:dict):
             require(role in ROLES and isinstance(pwd,str) and 8<=len(pwd)<=128,"Выберите роль и пароль от 8 до 128 символов")
             require(len(s["users"])<50,"Лимит учебных пользователей исчерпан")
             salt=secrets.token_hex(16)
-            s["users"][name]={"role":role,"salt":salt,"hash":password_hash(pwd,salt)}
+            scope=body.get("scope","")
+            until=body.get("until") or "9999-12-31"
+            basis=body.get("basis","Учебный доступ")
+            require(isinstance(scope,str) and center.validate_scope(center.ensure(s),role,scope),"Выберите область доступа")
+            require(isinstance(until,str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}",until) and until>=today().isoformat(),"Проверьте срок назначения")
+            records.when(until+"T00:00")
+            require(isinstance(basis,str) and 0<len(basis.strip())<=200,"Укажите основание назначения")
+            s["users"][name]={"role":role,"salt":salt,"hash":password_hash(pwd,salt),"scope":scope,"until":until,"basis":basis}
             return save(ctx,"Создан пользователь "+name)
+        if action=="revoke":
+            name=body.get("login")
+            require(isinstance(name,str) and name in s["users"] and name!=ctx["login"],"Выберите другого пользователя")
+            s["users"][name]["revoked"]=True
+            ctx["db"].execute("UPDATE sessions SET login='' WHERE space=? AND login=?",(ctx["id"],name))
+            return save(ctx,"Доступ отозван · "+name)
         if action=="refresh":
             source=registry.refresh()
             require(not source["error"],source["error"])
@@ -356,11 +389,65 @@ def manage(action:str, request:Request, body:dict):
             old=s["version"]
             s.clear()
             s.update(seed(registry.snapshot["companies"]))
+            if body.get("blank") is True:
+                s["center"]=center.initial(blank=True)
             s["version"]=old
             if ctx["login"] not in DEMO:
                 ctx["db"].execute("UPDATE sessions SET login='' WHERE token=?",(ctx["key"],))
             return save(ctx,"Демонстрационные данные восстановлены")
         raise HTTPException(404,"Неизвестная операция")
+
+
+@app.post("/api/center/{action}")
+def center_action(action:str,request:Request,body:dict):
+    with session(request,True) as ctx:
+        authorized(ctx,"coord",body.get("version"))
+        return save(ctx,center.execute(ctx,action,body))
+
+
+@app.post("/api/roster")
+def roster_import(request:Request,version:int=Form(...),confirm:bool=Form(False),
+                  example:str=Form(""),file:UploadFile|None=None):
+    with session(request,True) as ctx:
+        authorized(ctx,"coord",version)
+        if example=="csv":
+            raw=roster.SAMPLE.read_bytes()
+        elif example=="xlsx":
+            raw=roster.xlsx("Участия",roster.FIELDS,roster.sample_rows())
+        else:
+            require(file is not None,"Выберите файл реестра")
+            raw=file.file.read(2_000_001)
+        p=center.ensure(ctx["state"])
+        result=roster.ingest(p,raw,center.subject(ctx),confirm)
+        if not confirm:
+            return result
+        return save(ctx,f"Добавлено {result['added']}, повторов {result['duplicates']}. Всего участий {len(p['members'])}")
+
+
+def workbook(name,content):
+    return Response(content,media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition":f'attachment; filename="{name}.xlsx"'})
+
+
+@app.get("/examples/roster.xlsx")
+def roster_file():
+    return workbook("roster",roster.xlsx("Участия",roster.FIELDS,roster.sample_rows()))
+
+
+@app.get("/examples/roster.csv")
+def roster_csv():
+    return FileResponse(roster.SAMPLE,filename="roster.csv",media_type="text/csv")
+
+
+@app.get("/api/document/{number}")
+def get_document(request:Request,number:int):
+    with session(request) as ctx:
+        require(ctx["role"] in ("coord","chair"),"Нет доступа к ведомости",403)
+        p=center.ensure(ctx["state"])
+        groups=roster.allowed_groups(p,center.subject(ctx))
+        doc=next((x for x in p["docs"] if x["id"]==number and x["group"] in groups),None)
+        require(doc,"Ведомость не найдена в доступных группах",404)
+        return workbook(f"sheet-{number}",records.sheet_file(doc))
 
 
 if __name__=="__main__":
