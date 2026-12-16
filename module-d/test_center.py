@@ -7,6 +7,10 @@ from io import BytesIO
 from fastapi.testclient import TestClient
 from openpyxl import load_workbook
 import server, roster, center, records
+import json
+import os
+import sqlite3
+import hashlib
 
 MOVE=dict(project="П01",revision=1,at="2027-05-18T14:30",reason="Новый слот")
 DETAILS=dict(author="Эксперт",source="Протокол")
@@ -38,7 +42,7 @@ class CenterTest(TestCase):
         return self.state()["center"]
 
     def action(self,action,expect=200,**body):
-        url=action if "/" in action else "center/"+action
+        url=action if action=="event" or "/" in action else "center/"+action
         if "version" not in body:
             body["version"]=self.state()["version"]
         r=self.c.post("/api/"+url,json=body)
@@ -120,6 +124,11 @@ class CenterTest(TestCase):
 
     def test_reschedule_T06_T07_T08_T10_T11(self):
         self.action("move",422,**{**MOVE,"reason":"  "})
+        self.login("moderator")
+        self.action("event",event=dict(title="Бронь",kind="Курс",start="2027-05-19",end="2027-05-19",time="12:00",
+                    organizer="Университет",place="Центр · аудитория 203",audience=["Студенты"],description="Тест конфликта"))
+        self.login("coord")
+        self.action("move",409,**{**MOVE,"at":"2027-05-19T12:15"})
         version=self.state()["version"]
         self.action("move",**MOVE)
         self.action("move",409,version=version,**MOVE)
@@ -155,6 +164,55 @@ class CenterTest(TestCase):
             self.assertEqual(sorted(pool.map(post,[0,1])),[200,409])
         self.assertEqual(len(self.schedule()[-1]["queue"]),7)
 
+    def test_patch_contract(self):
+        body={"expectedRevision":1,"startsAt":"2027-05-18T14:30:00+06:00","reason":"Новый слот"}
+        path="/api/projects/1/events/1"
+        self.assertEqual(self.c.patch(path,json={**body,"startsAt":"wrong"}).status_code,422)
+        self.assertEqual(self.c.patch(path,json=body).json(),{"revision":2,"queued":7})
+        self.assertEqual(self.c.patch(path,json=body).status_code,409)
+        self.login("student")
+        self.assertEqual(self.c.patch(path,json=body).status_code,403)
+        self.login("admin")
+        self.assertIn("projects",[x["what"] for x in self.state()["denials"]])
+
+    def test_private_material_and_restore_T17_T21(self):
+        content="Повтор · 39 строк".encode()
+        def attach(kind,filename,params):
+            return self.c.post("/api/material/"+kind,data={"payload":json.dumps({"version":self.state()["version"],**params})},
+                               files={"file":(filename,content)})
+        work=dict(uid=M,title="Контрольный результат",proof="Результат сверки")
+        self.assertEqual(attach("work","demo.xlsx",work).status_code,422)
+        self.assertTrue(attach("work","контроль.txt",work).is_success)
+        self.assertTrue(attach("delivery","test.txt",dict(project="П01",title="Тест",criterion="Пример",result="На проверке",**DETAILS)).is_success)
+        self.login("student")
+        meta=self.center()["members"][0]["work"][-1]["file"]
+        path="/api/material/"+meta["id"]
+        self.assertEqual(self.c.get(path).content,content)
+        self.assertEqual(meta["sha"],hashlib.sha256(content).hexdigest())
+        if not os.getenv("DATABASE_URL"):
+            restore=server.DATA/"copy"
+            restore.mkdir()
+            origin=server.connect()
+            dest=sqlite3.connect(restore/"projectim.sqlite")
+            try:
+                origin.backup(dest)
+            finally:
+                origin.close()
+                dest.close()
+            with patch.object(server,"DATA",restore):
+                self.assertEqual(self.c.get(path).content,content)
+                self.assertEqual(self.center()["members"][0]["code"],"С04")
+                self.login("customer")
+                self.assertEqual(self.c.get(path).status_code,403)
+            self.c.cookies.clear()
+            self.state()
+            self.assertEqual(self.c.get(path).status_code,403)
+        else:
+            self.login("customer")
+            self.assertEqual(self.c.get(path).status_code,403)
+            f=self.center()["orders"][0]["deliveries"][-1]["file"]
+            self.assertEqual(self.c.get("/api/material/"+f["id"]).content,content)
+
     def test_failures_T09_T19(self):
         self.action("move",**MOVE)
         for _ in range(3):
@@ -181,6 +239,7 @@ class CenterTest(TestCase):
 
     def test_issue_T14_T15_T16_T22_T23(self):
         data=dict(group="А",sent="2027-05-25T15:10",source="Акт")
+        self.assertIsNone(self.center()["metrics"]["onTime"])
         self.assertEqual(self.center()["sheets"]["А"]["ready"],1)
         self.action("issue",409,**data)
         self.action("request",uid="2:С01:П01",expert="Эксперт",due="2027-05-24T11:00")
@@ -195,8 +254,16 @@ class CenterTest(TestCase):
         self.assertEqual(self.center()["sheets"]["А"]["ready"],26)
         self.action("time",group="А",active=60,wait=20,n=100)
         self.assertEqual(self.center()["metrics"]["per100"],60)
+        self.action("complete",group="Б")
+        self.action("verify",group="Б")
+        self.action("issue",**{**data,"group":"Б"})
+        self.assertEqual(self.center()["metrics"]["onTime"],50)
         self.login("chair")
-        book=load_workbook(BytesIO(self.c.get("/api/document/1").content))
+        self.assertEqual(len(self.center()["docs"]),1)
+        self.assertEqual(self.c.get("/api/document/2").status_code,404)
+        raw=self.c.get("/api/document/1").content
+        self.assertEqual(hashlib.sha256(raw).hexdigest(),self.center()["docs"][0]["file"]["sha"])
+        book=load_workbook(BytesIO(raw))
         rows=list(book.active.values)
         self.assertEqual(len(rows),28)
         self.assertTrue(all(row[2]=="А" for row in rows[1:]))

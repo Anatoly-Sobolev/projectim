@@ -1,15 +1,15 @@
 import {useState,type FormEvent} from 'react'
 import {ArrowRight,Trophy,FileUp,Download,ChevronRight, Plus, Check, X, Pencil,RefreshCw,UserRoundPlus,Info} from 'lucide-react'
-import {State,Company,Item,metrics,keys,roles,Weights,asLocal,period,norm,Stats} from './model'
+import {State,Company,Item,metrics,keys,roles,Weights,asLocal,period,norm,Stats,weightValue} from './model'
 import {Modal,Empty,Note} from './ui'
 import {SearchBox} from './calendar'
 
 const room=new URLSearchParams(location.search).get('room')
-export async function getSheet(id:number){
- const result=await fetch('/api/document/'+id,{headers:room?{'X-Projectim-Room':room}:{}})
- if(!result.ok)throw Error('Ведомость недоступна для этой роли')
+export async function downloadFile(path:string,name:string){
+ const result=await fetch('/api/'+path,{headers:room?{'X-Projectim-Room':room}:{}})
+ if(!result.ok)throw Error('Файл недоступен. Проверьте назначение и срок доступа.')
  const href=URL.createObjectURL(await result.blob())
- const a=document.createElement('a');a.href=href;a.download='sheet-'+id+'.xlsx';a.click()
+ const a=document.createElement('a');a.href=href;a.download=name;a.click()
  setTimeout(()=>URL.revokeObjectURL(href),30000)
 }
 export async function api(path:string,body?:object){
@@ -152,8 +152,9 @@ export function Admin({s,change}:Context){
  <div className="pageHead"><h1>Управление</h1><p>Настройки этого демонстрационного пространства</p></div>
  <div className="chips adminTabs">{['Веса рейтинга','Реестр','Пользователи','Журнал'].map((l,i)=><button className={tab===i?'chosen':''} key={i} onClick={()=>go(i)}>{l}</button>)}</div>
  <div className="pane box settings">
- {tab===0&&<><h2>Веса рейтинга</h2><p className="muted">От 0 до 100 для каждого показателя. Приложение нормирует сумму автоматически.</p>
- {keys.map(k=><div className="weight" key={k}><label htmlFor={k}>{metrics[k]}</label><input aria-label={metrics[k]+' ползунок'} type="range" min="0" max="100" value={weights[k]} onChange={e=>set({...weights,[k]:+e.target.value})}/><input id={k} type="number" min="0" max="100" value={weights[k]} onChange={e=>set({...weights,[k]:+e.target.value})}/></div>)}
+ {tab===0&&<><h2>Веса рейтинга</h2><p className="muted">Целые числа от 0 до 100. Значения за пределами диапазона заменяются ближайшей границей. Сумма нормируется автоматически.</p>
+ {keys.map(k=><div className="weight" key={k}><label htmlFor={k}>{metrics[k]}</label><input aria-label={metrics[k]+' ползунок'} type="range" min="0" max="100" value={weights[k]} onChange={e=>set({...weights,[k]:+e.target.value})}/><input id={k} type="number" inputMode="numeric" min="0" max="100" value={weights[k]} onFocus={e=>e.target.select()} onBlur={e=>{e.target.value=String(weights[k])}} onChange={e=>{const v=weightValue(e.target.value);if(e.target.value)e.target.value=String(v);set({...weights,[k]:v})}}/></div>)}
+ {!sum&&<p className="error">Задайте положительный вес хотя бы одному показателю.</p>}
  <footer><span>Сумма весов · {sum}</span><button className="primary" disabled={!sum} onClick={()=>change('admin/weights',{weights})}>Сохранить веса</button></footer></>}
  {tab===1&&<><h2>Федеральный реестр</h2><p>{s.source.source}</p><p className="small muted">Проверка источника каждые 60 секунд. Выборка по префиксу ИНН 55 и статусу «Действует». Загруженный вручную срез заменяет её до возврата к автообновлению.</p>
  <Summary stats={s.source.stats}/><p className="small hash">SHA-256 · {s.source.sha}</p>
@@ -166,6 +167,7 @@ export function Admin({s,change}:Context){
  <button className="primary"><UserRoundPlus size={17}/>Создать пользователя</button></form>
  {s.users?.map(u=><div key={u.login} className="rowLink"><span><b>{u.login}</b> · {roles[u.role]} {u.scope}<small>{u.basis} {u.until&&u.until!=='9999-12-31'&&'до '+asLocal(u.until)}</small></span>{u.revoked?'Отозван':u.login!==s.login&&<button className="textBtn" onClick={()=>change('admin/revoke',{login:u.login})}>Отозвать</button>}</div>)}</>}
  {tab===3&&<><h2>Последние действия</h2>{s.audit?.map((e,i)=><p key={i}><small>{e.at} · {e.who}</small><br/>{e.what}</p>)}{!s.audit?.length&&<p>Изменений ещё не было.</p>}
+ {!!s.denials?.length&&<><hr/><h3>Отказы в доступе</h3>{s.denials.map((x,i)=><p key={i}><small>{x.at} · {x.who}</small><br/>Раздел API · {x.what}</p>)}</>}
  {!s.shared&&<><hr/><div className="actions"><button className="secondary" onClick={()=>{empty(false);ask(true)}}>Восстановить демоданные</button><button className="secondary" onClick={()=>{empty(true);ask(true)}}>Начать с пустого реестра</button></div></>}</>}
  </div>
  {reset&&<Modal title={blank?'Начать без участников?':'Вернуть исходный пример?'} close={()=>ask(false)}><p>Все изменения центра, пользователи, общая ссылка и журнал этого пространства будут удалены. {blank&&'Для загрузки списка сначала согласуйте правила группы А.'}</p><button className="primary" onClick={()=>change('admin/reset',{confirm:'reset',blank},()=>location.reload())}>Подтвердить сброс</button></Modal>}

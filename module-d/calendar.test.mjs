@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {emptyFilter,select,omskTime} from './src/model.ts'
+import {emptyFilter,select,omskTime,weightValue} from './src/model.ts'
+test('Поле веса не допускает выхода за диапазон с клавиатуры',()=>{
+ assert.deepEqual(['0','0000','-2','5','100','101','000000923333','1e1000',''].map(weightValue),[0,0,0,5,100,100,100,100,0])
+})
 
 const today='2027-03-19'
 const event={id:1,title:'Практикум по проектированию интерфейсов',start:today,end:today,time:'15:00',

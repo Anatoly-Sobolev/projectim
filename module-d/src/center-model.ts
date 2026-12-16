@@ -1,4 +1,5 @@
-export type Rev={v:number;at:string;by:string;author:string;source:string}
+export type Material={id:string;name:string;sha:string;size:number}
+export type Rev={v:number;at:string;by:string;author:string;source:string;file?:Material}
 export type Rule=Rev&{form:string;due:string;contact:string;basis:string;accept:boolean}
 export type Group={code:string;dept:string;term:string;uni:string;open:boolean;rules:Rule[]}
 export type QueueItem={uid:string;code:string;group:string;status:string;receipt:string;attempts:number;via:string;basis:string;actor:string}
@@ -11,7 +12,7 @@ export type Member={uid:string;code:string;uni:string;term:string;group:string;p
  requests:(Rev&{expert:string;due:string;done:boolean})[];practice?:{start:string;end:string;mentor:string;basis:string};work:Work[];projectInfo:Project}
 export type Row={uid:string;code:string;group:string;project:string;reason:string;score:number|null;decision:string;work:number;review:number;grade:number;delivery:number}
 export type Sheet={rows:Row[];verified:boolean;total:number;ready:number;draft?:{at:string;by:string;hash:string}}
-export type Doc={id:number;group:string;rule:Rule;sent:string;received:string;source:string;receipt:string;hash:string}
+export type Doc={id:number;group:string;rule:Rule;sent:string;received:string;source:string;receipt:string;hash:string;file?:Material}
 export type Metrics={entries:number;active:number;waiting:number;per100:number|null;issued:number;timely:number;onTime:number|null}
 export type CenterData={groups:Record<string,Group>;full:boolean;members:Member[];projects:Project[];orders:Project[];
  archives:Member[];sheets:Record<string,Sheet>;docs:Doc[];imports:{at:string;added:number;duplicates:number;total:number}[];

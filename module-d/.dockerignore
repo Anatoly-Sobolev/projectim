@@ -1,0 +1,9 @@
+*
+!requirements*.txt
+!Dockerfile
+!web/
+!examples/
+!*.py
+!schema.sql
+test_*.py
+check_*.py

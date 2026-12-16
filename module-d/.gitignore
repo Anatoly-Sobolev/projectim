@@ -6,3 +6,5 @@ data/
 .env
 *.log
 .pytest_cache/
+t20.csv
+snapshots/

@@ -9,8 +9,8 @@ const captions:Record<FormName,string>={rules:'Правила кафедры',gr
  reserve:'Резервная связь',actual:'Фактическое начало',practice:'Сроки практики',work:'Новая версия работы',request:'Запросить отзыв',
  grade:'Решение преподавателя',review:'Отзыв эксперта',delivery:'Новая версия поставки',issue:'Выпустить ведомость',
  receive:'Получение кафедрой',time:'Добавить замер',complete:'Заполнить учебный пример'}
-type Props={data:FormInfo;group?:Group;member?:Member;project?:Project;change:Change;close:()=>void}
-export function CenterForm({data,group:g,member:m,project:p,change,close}:Props){
+type Props={data:FormInfo;group?:Group;member?:Member;project?:Project;change:Change;close:()=>void;version:number}
+export function CenterForm({data,group:g,member:m,project:p,change,close,version}:Props){
  const n=data.name,plan=p&&last(p.schedule),rule=g&&last(g.rules)
  const field=(k:string,label:string,v?:string|number,type='text',max=180)=> <label>{label}<input required name={k} type={type} defaultValue={v} maxLength={max} min={type==='number'?(k==='n'?1:0):undefined} max={k==='score'?100:undefined}/></label>
  const date=(k:string,label:string,value?:string)=>field(k,label,value,'datetime-local')
@@ -21,7 +21,14 @@ export function CenterForm({data,group:g,member:m,project:p,change,close}:Props)
   const b:Record<string,unknown>=Object.fromEntries(new FormData(e.currentTarget))
   for (const k of ['active','wait','n','score'])if(k in b)b[k]=Number(b[k])
   for (const k of ['accept','order'])b[k]=b[k]==='on'
-  change('center/'+n,{project:p?.code,uid:data.row?.uid||m?.uid,group:g?.code,id:data.doc?.id,revision:plan?.v,...b},close)
+  const file=b.file
+  delete b.file
+  const values={project:p?.code,uid:data.row?.uid||m?.uid,group:g?.code,id:data.doc?.id,revision:plan?.v,...b}
+  if(file instanceof File&&file.name){
+   const payload=new FormData()
+   payload.set('file',file);payload.set('payload',JSON.stringify({...values,version}))
+   change('material/'+n,payload,close)
+  }else change('center/'+n,values,close)
  }
  return <Modal title={captions[n]} close={close}><form onSubmit={submit}>
  {n==='group'&&<><div className="sides">{field('uni','Код вуза','2')}{field('dept','Кафедра','1')}</div>
@@ -50,6 +57,8 @@ export function CenterForm({data,group:g,member:m,project:p,change,close}:Props)
  {n==='grade'&&<>{select('decision','Решение',['Зачёт','Незачёт'])}{source('Преподаватель')}</>}
  {n==='delivery'&&<><b>{p?.code} · {p?.title}</b>{field('title','Что передано')}{field('criterion','Критерий проверки')}
  {select('result','Ответ заказчика',['На проверке','Принято','Возвращено'])}{source('Заказчик')}</>}
+ {(n==='work'||n==='delivery')&&<><label>Материал версии · необязательно<input name="file" type="file" accept=".txt,.csv,.pdf,.xlsx"/></label>
+ <small>Только учебные файлы без личных данных. PDF, TXT, CSV, XLSX до 5 МБ. Материал доступен координатору и {n==='work'?'автору работы':'заказчику проекта'}.</small></>}
  {n==='issue'&&<><b>{rule?.form} · редакция {rule?.v}</b>{date('sent','Учебная передача по Омску','2027-05-25T15:10')}
  {field('source','Основание передачи')}<small>Сохраним неизменяемую копию и время передачи. Файл XLSX будет доступен здесь и в кабинете кафедры.</small></>}
  {n==='receive'&&<><b>Комплект № {data.doc?.id} · {data.doc?.rule.form}</b><span>Передан {dt(data.doc!.sent)}</span>

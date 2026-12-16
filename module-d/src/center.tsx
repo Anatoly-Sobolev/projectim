@@ -3,7 +3,8 @@ import {ArrowRight,ArrowUpRight,BookOpen,CalendarDays,ChartNoAxesColumn,Check,Ch
 import {Note,Empty} from './ui'
 import {SearchBox} from './calendar'
 import {roles,norm,dateText,asLocal,type State,type Role,type Item} from './model'
-import {type Change,getSheet} from './work'
+import {type Change,downloadFile} from './work'
+import type {Material} from './center-model'
 import {CenterForm,RosterImport} from './center-forms'
 import {last,desc,dt,type Group,type CenterData,type Project,type Member,type Doc,type Section,type FormName,type FormInfo} from './center-model'
 import './center.css'
@@ -35,6 +36,12 @@ export function Entrance({s,enter,open,calendar,rank}:{s:State;enter:(role:Selec
 }
 
 function Period({value}:{value:string}){return <>{dateText(value.slice(0,10),true)} · {value.slice(11,16)}</>}
+function Attachment({file}:{file?:Material}){
+ const [msg,warn]=useState('')
+ if(!file)return null
+ return <><button className="textBtn" onClick={()=>downloadFile('material/'+file.id,file.name).catch(e=>warn(e.message))}><Download size={15}/>{file.name} · {Math.ceil(file.size/1024)} КБ</button>
+ <small>SHA-256 · {file.sha}</small>{msg&&<p className="error">{msg}</p>}</>
+}
 function ActionTitle({title,extra}:{title:string;extra?:ReactNode}){return <div className="apart crmTitle"><h2>{title}</h2>{extra}</div>}
 function GroupSelect({groups,value,set}:{groups:Group[];value:string;set:(g:string)=>void}){
  return <div className="groupPick">{groups.map(g=><button key={g.code} className={'secondary '+(value===g.code?'chosen':'')} onClick={()=>set(g.code)}>Группа {g.code}</button>)}</div>
@@ -43,7 +50,7 @@ function Deliveries({project,prompt}:{project:Project;prompt?:Prompt}){
  return <section className="pane box"><ActionTitle title="Версии поставки" extra={prompt&&<button className="secondary" onClick={()=>prompt('delivery')}><Plus size={16}/>Поставка</button>}/>
  {!project.deliveries.length&&<p>Поставки пока не зарегистрированы.</p>}
  {desc(project.deliveries).map(d=><div className="crmLine" key={d.v}><div className="apart"><strong>v{d.v} · {d.title}</strong><span className={d.result==='Принято'?'badge':'pendingTag'}>{d.result}</span></div>
- <span>{d.criterion}</span><small>{d.author} · {d.source} · {dt(d.at)}</small></div>)}</section>
+ <span>{d.criterion}</span><small>{d.author} · {d.source} · {dt(d.at)}</small><Attachment file={d.file}/></div>)}</section>
 }
 function Works({m,prompt}:{m:Member;prompt?:Prompt}){
  return <section className="pane box"><ActionTitle title="Вклад и решения" extra={prompt&&<button className="secondary" onClick={()=>prompt('work')}><Plus size={16}/>Версия работы</button>}/>
@@ -53,7 +60,7 @@ function Works({m,prompt}:{m:Member;prompt?:Prompt}){
  {m.requests.map(r=><p className="small" key={r.v}>{r.expert} · до {dt(r.due)} · {r.done?'Отзыв получен':'Запрос зарегистрирован'}</p>)}
  {!m.work.length&&<p>Пока нет версий работы.</p>}
  {desc(m.work).map(w=><div className="crmLine" key={w.v}><h3>v{w.v} · {w.title}</h3><span>{w.proof}</span><small>{dt(w.at)} · внёс {w.by}</small>
- {!w.reviews.length&&<span className="pendingTag">Нужен отзыв эксперта</span>}
+ <Attachment file={w.file}/>{!w.reviews.length&&<span className="pendingTag">Нужен отзыв эксперта</span>}
  {desc(w.reviews).map(r=><div className="response" key={r.v}>
  <b>{r.score} / 100 · {r.author}</b><p>{r.comment}</p><small>Отзыв v{r.v} · {r.source} · {dt(r.at)} · внёс {r.by}</small>
  {desc(w.grades).filter(g=>g.review===r.v).map(g=><p key={g.v}><strong>{g.decision}</strong> · {g.author}<small>Редакция {g.v} · {g.source} · {dt(g.at)} · внёс {g.by}</small></p>)}
@@ -115,7 +122,7 @@ function SheetView({p,g,change,prompt,person,readOnly=false}:Base&{g:Group;perso
  const sh=p.sheets[g.code],rule=last(g.rules)
  const [filter,set]=useState(false),[error,alert]=useState('')
  const docs=p.docs.filter(d=>d.group===g.code)
- async function download(d:Doc){try{await getSheet(d.id)}catch(e){alert((e as Error).message)}}
+ async function download(d:Doc){try{await downloadFile('document/'+d.id,'sheet-'+d.id+'.xlsx')}catch(e){alert((e as Error).message)}}
  return <div className="crmGrid sheetLayout"><section className="pane box"><ActionTitle title={rule?.form||'Нет правил'} extra={<span className="badge">Готово {sh.ready} из {sh.total}</span>}/>
  {rule&&<small>Кафедра {g.dept} · v{rule.v} · до {dt(rule.due)}</small>}
  <div className="progress"><i style={{width:(sh.total?100*sh.ready/sh.total:0)+'%'}}/></div>
@@ -133,6 +140,7 @@ function SheetView({p,g,change,prompt,person,readOnly=false}:Base&{g:Group;perso
  {error&&<p className="error">{error}</p>}
  {docs.map(d=><div className="crmLine" key={d.id}><div className="apart"><b>Комплект № {d.id}</b><span className="badge">{d.received?'Получено':'Передано'}</span></div>
  <small>{dt(d.sent)} · {d.source} · правила v{d.rule.v}</small>
+ {d.file&&<small>SHA-256 · {d.file.sha}</small>}
  {d.received&&<span>{dt(d.received)} · {d.receipt}<small>Запас до срока · {(Date.parse(d.rule.due+'+06:00')-Date.parse(d.received+'+06:00'))/60000} мин</small></span>}
  <div className="actions"><button className="secondary" onClick={()=>download(d)}><Download size={16}/>Скачать XLSX</button>
  {!readOnly&&!d.received&&<button className="textBtn" onClick={()=>prompt('receive',{doc:d})}>Отметить получение</button>}</div></div>)}</section>
@@ -206,6 +214,6 @@ export function Center({s,change}:{s:State;change:Change}){
  {m?<Profile p={p} m={m} prompt={prompt} related={()=>passport(m.project)}/>:<Empty>Сначала импортируйте участников.</Empty>}</>}
  {section==='sheet'&&<>{pick}<SheetView key={g.code} {...base} g={g} person={person}/></>}
  {section==='stats'&&<>{pick}<Metrics p={p} g={g} prompt={prompt}/></>}
- {f&&<CenterForm data={f} group={g} project={obj} member={m} change={change} close={()=>form(undefined)}/>}
+ {f&&<CenterForm data={f} version={s.version} group={g} project={obj} member={m} change={change} close={()=>form(undefined)}/>}
  </div>
 }

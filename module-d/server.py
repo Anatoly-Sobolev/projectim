@@ -7,11 +7,12 @@ import json
 import os
 import re
 import secrets
-import sqlite3
+import storage
 import time
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import asynccontextmanager, contextmanager, closing
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import FastAPI, Request, HTTPException, UploadFile, Form
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -32,41 +33,26 @@ ROLES = ("partner","moderator","admin",*roster.ROLES)
 DEMO = {"partner":"Partner21!", "moderator":"Moderator21!", "admin":"Admin21!",**center.DEMO_NAMES}
 COOKIE = "projectim_session"
 TTL = 7 * 86400
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 
 
 def connect():
-    db = sqlite3.connect(DATA / "projectim.sqlite", timeout=10)
-    db.execute("PRAGMA foreign_keys=ON")
-    return db
+    return storage.connect(DATA)
 
 
 def init_db():
-    db = connect()
-    try:
-        db.executescript("""
-        PRAGMA journal_mode=WAL;
-        CREATE TABLE IF NOT EXISTS spaces (
-           id TEXT PRIMARY KEY, updated INTEGER NOT NULL, content TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS sessions (
-           token TEXT PRIMARY KEY, space TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
-           login TEXT NOT NULL, expires INTEGER NOT NULL, failures INTEGER NOT NULL DEFAULT 0,
-           blocked INTEGER NOT NULL DEFAULT 0);
-        CREATE INDEX IF NOT EXISTS sessions_space ON sessions(space);
-        CREATE TABLE IF NOT EXISTS rooms (
-            code TEXT PRIMARY KEY, space TEXT UNIQUE NOT NULL REFERENCES spaces(id) ON DELETE CASCADE);
-        """)
-    finally:
-        db.close()
+    with closing(connect()) as db:
+        storage.initialize(db)
 
 
 async def refresh_loop():
     while True:
         await asyncio.sleep(60)
         await asyncio.to_thread(registry.refresh)
-        with connect() as db:
+        with closing(connect()) as db:
             db.execute("DELETE FROM sessions WHERE expires<?",(time.time(),))
             db.execute("DELETE FROM spaces WHERE updated<? AND NOT EXISTS (SELECT 1 FROM sessions WHERE space=spaces.id)",(time.time()-TTL,))
+            db.commit()
 
 
 @asynccontextmanager
@@ -91,7 +77,7 @@ def require(ok, message, code=400):
 
 @app.middleware("http")
 async def safety(request: Request, call_next):
-    if request.method=="POST":
+    if request.method in ("POST","PATCH"):
         if request.headers.get("x-projectim")!="1":
             return JSONResponse({"detail":"Откройте форму в приложении"},403)
         if int(request.headers.get("content-length","0"))>34*1024*1024:
@@ -162,6 +148,14 @@ def session(request, write=False):
              "fails":failures,"blocked":blocked,"registry":state.get("registry",registry.snapshot)}
         yield ctx
         db.commit()
+    except HTTPException as exc:
+        db.rollback()
+        if exc.status_code==403 and "ctx" in locals() and ctx["id"]:
+            op=request.url.path.split("/")[2][:32]
+            db.execute("INSERT INTO access_log(space,at,actor,operation) VALUES(?,?,?,?)",
+                       (ctx["id"],roster.stamp(),ctx["login"] or "Гость",op))
+            db.commit()
+        raise
     finally:
         db.close()
 
@@ -197,6 +191,8 @@ def view(ctx):
         data["shareCode"]=code[0] if code else ""
         data["users"]=[{"login":k,"role":v["role"],**{a:v.get(a) for a in ("scope","until","basis","revoked")}} for k,v in state["users"].items()]
         data["audit"]=state["audit"]
+        data["denials"]=[dict(at=t,who=u,what=op) for t,u,op in ctx["db"].execute(
+            "SELECT at,actor,operation FROM access_log WHERE space=? ORDER BY at DESC LIMIT 10",(ctx["id"],))]
         p=center.ensure(state)
         departments=sorted({g["dept"] for g in p["groups"].values()})
         data["scopes"]={"coord":["all",*departments],"chair":departments,
@@ -387,6 +383,8 @@ def manage(action:str, request:Request, body:dict):
             require(body.get("confirm")=="reset","Подтвердите сброс")
             ctx["db"].execute("DELETE FROM rooms WHERE space=?",(ctx["id"],))
             old=s["version"]
+            ctx["db"].execute("DELETE FROM material WHERE space=?",(ctx["id"],))
+            ctx["db"].execute("DELETE FROM access_log WHERE space=?",(ctx["id"],))
             s.clear()
             s.update(seed(registry.snapshot["companies"]))
             if body.get("blank") is True:
@@ -398,11 +396,66 @@ def manage(action:str, request:Request, body:dict):
         raise HTTPException(404,"Неизвестная операция")
 
 
+@app.patch("/api/projects/{project_id}/events/{event_id}")
+def move_defense(project_id:int,event_id:int,request:Request,body:dict):
+    """Контракт для переноса защиты из модуля В. Версия проверяется по событию."""
+    with session(request,True) as ctx:
+        require(ctx["role"]=="coord","Нужны полномочия координатора",403)
+        require(event_id==1 and project_id>0,"Защита не найдена",404)
+        try:
+            dt=datetime.fromisoformat(body.get("startsAt",""))
+            if dt.tzinfo is None or dt.second or dt.microsecond:
+                raise ValueError
+        except (ValueError,TypeError):
+            raise HTTPException(422,"Укажите время с точностью до минуты и часовым поясом")
+        code=f"П{project_id:02}"
+        payload=dict(project=code,at=dt.astimezone(OMSK).strftime("%Y-%m-%dT%H:%M"),
+                     revision=body.get("expectedRevision"),reason=body.get("reason"))
+        msg=center.execute(ctx,"move",payload)
+        save(ctx,msg)
+        entry=ctx["state"]["center"]["projects"][code]["schedule"][-1]
+        return {"revision":entry["v"],"queued":len(entry["queue"])}
+
+
 @app.post("/api/center/{action}")
 def center_action(action:str,request:Request,body:dict):
     with session(request,True) as ctx:
         authorized(ctx,"coord",body.get("version"))
-        return save(ctx,center.execute(ctx,action,body))
+        message=center.execute(ctx,action,body)
+        if action=="issue":
+            doc=ctx["state"]["center"]["docs"][-1]
+            doc["file"]=storage.store(ctx,records.sheet_file(doc),f"sheet-{doc['id']}.xlsx",True)
+        return save(ctx,message)
+
+
+@app.post("/api/material/{kind}")
+def attach(kind:str,request:Request,payload:str=Form(...),file:UploadFile|None=None):
+    require(kind in ("work","delivery"),"Неверный тип материала")
+    try:
+        body=json.loads(payload)
+    except ValueError:
+        raise HTTPException(422,"Проверьте описание материала")
+    require(isinstance(body,dict) and file is not None,"Заполните карточку и выберите материал")
+    with session(request,True) as ctx:
+        authorized(ctx,"coord",body.get("version"))
+        message=center.execute(ctx,kind,body)
+        p=ctx["state"]["center"]
+        target=p["members"][body["uid"]]["work"] if kind=="work" else p["projects"][body["project"]]["deliveries"]
+        target[-1]["file"]=storage.store(ctx,file.file.read(5*1024*1024+1),file.filename or "")
+        return save(ctx,message)
+
+
+@app.get("/api/material/{key}")
+def download_material(key:str,request:Request):
+    with session(request) as ctx:
+        require(ctx["role"] in ("coord","student","customer"),"Нет доступа к материалу",403)
+        data=center.present(ctx)
+        versions=[w for m in data.get("members",[]) for w in m["work"]]
+        versions.extend(d for p in data.get("orders",data.get("projects",[])) for d in p["deliveries"])
+        meta=next((v["file"] for v in versions if v.get("file",{}).get("id")==key),None)
+        require(meta,"Нет доступа к этой версии",403)
+        return Response(storage.read(ctx,meta),media_type="application/octet-stream",
+                        headers={"Content-Disposition":"attachment; filename*=UTF-8''"+quote(meta["name"])})
 
 
 @app.post("/api/roster")
@@ -447,7 +500,7 @@ def get_document(request:Request,number:int):
         groups=roster.allowed_groups(p,center.subject(ctx))
         doc=next((x for x in p["docs"] if x["id"]==number and x["group"] in groups),None)
         require(doc,"Ведомость не найдена в доступных группах",404)
-        return workbook(f"sheet-{number}",records.sheet_file(doc))
+        return workbook(f"sheet-{number}",storage.read(ctx,doc["file"]) if "file" in doc else records.sheet_file(doc))
 
 
 if __name__=="__main__":

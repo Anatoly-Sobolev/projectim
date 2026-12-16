@@ -1,0 +1,23 @@
+CREATE TABLE IF NOT EXISTS spaces (
+    id TEXT PRIMARY KEY, updated BIGINT NOT NULL, content TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    token TEXT PRIMARY KEY, space TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+    login TEXT NOT NULL, expires BIGINT NOT NULL, failures INTEGER NOT NULL DEFAULT 0,
+    blocked BIGINT NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS sessions_space ON sessions(space);
+CREATE TABLE IF NOT EXISTS rooms (
+    code TEXT PRIMARY KEY, space TEXT UNIQUE NOT NULL REFERENCES spaces(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS material (
+    space TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+    id TEXT NOT NULL, size INTEGER NOT NULL, sha TEXT NOT NULL,
+    payload BYTEA, backend TEXT NOT NULL,
+    PRIMARY KEY(space,id)
+);
+CREATE TABLE IF NOT EXISTS access_log (
+    space TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+    at TEXT NOT NULL, actor TEXT NOT NULL, operation TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS access_log_space ON access_log(space,at);
