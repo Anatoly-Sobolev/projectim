@@ -109,6 +109,15 @@ CREATE TABLE event_version (
 );
 ALTER TABLE event ADD FOREIGN KEY (project_id,id,current_rev)
     REFERENCES event_version DEFERRABLE INITIALLY DEFERRED;
+-- Исправление даты всегда создаёт новую версию. Исходная дата нужна
+-- для проверки истории и объяснения отправленных ранее оповещений.
+CREATE FUNCTION keep_event_history() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'Create a new event version instead' USING ERRCODE='P1004';
+END $$;
+CREATE TRIGGER event_version_readonly BEFORE UPDATE OR DELETE ON event_version
+    FOR EACH ROW EXECUTE FUNCTION keep_event_history();
+
 -- Снимок очереди. Состояние относится к каналу, а не к прочтению студентом.
 CREATE TABLE notice (
     project_id int,

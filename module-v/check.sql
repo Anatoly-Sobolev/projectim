@@ -2,6 +2,8 @@
 -- Выполнять после schema.sql в одноразовой БД с ON_ERROR_STOP=1.
 SET search_path=pilot,public;
 BEGIN;
+SET LOCAL search_path = pilot, pg_temp;
+SET LOCAL plpgsql.check_asserts = on;
 SET LOCAL TIME ZONE 'Asia/Omsk';
 INSERT INTO organization VALUES (1,'Центр','center',true),(2,'Вуз','university',false),
     (3,'Компания','company',false),(4,'Другой центр','center',false);
@@ -70,7 +72,20 @@ SELECT rev,status,count(*) AS records FROM notice GROUP BY rev,status ORDER BY s
 SAVEPOINT second_move;
 DO $$
 BEGIN
-    ASSERT move_defense(1,1,2,'2027-05-20 09:00','Повторный перенос','coord')=7;
+    -- Новая версия может указывать более раннее время, чем обе предыдущие.
+    ASSERT move_defense(1,1,2,'2027-05-16 09:00+06','Более ранняя защита','coord')=7;
+    ASSERT (SELECT v.starts_at FROM event e JOIN event_version v
+        ON (e.project_id,e.id,e.current_rev)=(v.project_id,v.event_id,v.rev)
+        WHERE e.project_id=1 AND e.id=1)='2027-05-16 09:00+06'::timestamptz;
+    BEGIN
+        UPDATE event_version SET starts_at='2027-05-19 10:00'
+            WHERE project_id=1 AND event_id=1 AND rev=1;
+        RAISE EXCEPTION 'History was overwritten';
+    EXCEPTION WHEN SQLSTATE 'P1004' THEN NULL; END;
+    BEGIN
+        DELETE FROM event_version WHERE project_id=1 AND event_id=1 AND rev=1;
+        RAISE EXCEPTION 'History was deleted';
+    EXCEPTION WHEN SQLSTATE 'P1004' THEN NULL; END;
     ASSERT (SELECT count(*) FROM notice WHERE rev=2 AND status='superseded')=1;
     ASSERT (SELECT count(*) FROM notice WHERE rev=3 AND status='queued')=7;
     ASSERT (SELECT ends FROM practice WHERE participation_id=4)='2027-05-28';
@@ -101,6 +116,21 @@ END $$;
 INSERT INTO delivery(project_id,rev,file_ref,decision,decided_by,entered_by,source_ref)
  VALUES (1,2,'v2','accepted','customer','coord','Ответ 4');
 UPDATE project SET phase='ready' WHERE id=1;
+-- С05 из группы Б. У этой кафедры другая форма, а приёмка для строки
+-- необязательна. Проверяем отличие отсутствующего балла от выставленного 0.
+SAVEPOINT missing_score;
+DO $$
+BEGIN
+    ASSERT NOT EXISTS(SELECT FROM ready_rows('coord',2,2));
+    INSERT INTO review(participation_id,work_rev,rev,score,feedback,expert,entered_by,source_ref)
+        VALUES (5,1,2,0,'Ноль за критерий','expert','coord','Протокол 3');
+    ASSERT NOT EXISTS(SELECT FROM ready_rows('coord',2,2));
+    INSERT INTO grade(participation_id,work_rev,review_rev,rev,mark,teacher,entered_by,source_ref)
+        VALUES (5,1,2,1,'Незачёт','teacher','coord','Ответ 5');
+    ASSERT (SELECT count(*) FROM ready_rows('coord',2,2) WHERE participation_id=5)=1;
+    ASSERT NOT EXISTS(SELECT FROM ready_rows('coord',1,1) WHERE participation_id=5);
+END $$;
+ROLLBACK TO missing_score;
 SELECT * FROM ready_rows('coord',1,1);
 SELECT attach_row('coord',1,4);
 INSERT INTO project VALUES (12,1,NULL,'У00','2026-2',0,'Учебный проект','archived');
@@ -111,7 +141,9 @@ BEGIN
     ASSERT NOT EXISTS(SELECT FROM ready_rows('restricted',1,1));
     ASSERT NOT EXISTS(SELECT FROM ready_rows('other',1,1));
     ASSERT NOT EXISTS(SELECT FROM center_history('other',1,4));
-    ASSERT (SELECT count(*) FROM center_history('coord',1,4))=2;
+    ASSERT (SELECT array_agg(cohort_id ORDER BY term) FROM center_history('coord',1,4))=ARRAY[5,1];
+    ASSERT (SELECT array_agg(role_name ORDER BY term) FROM center_history('coord',1,4))
+        =ARRAY['Тестировщик','Разработчик'];
     ASSERT (SELECT public_sample IS NULL FROM track WHERE participation_id=4);
     ASSERT (SELECT count(*) FROM document_line)=1;
     ASSERT (SELECT count(*) FROM notice WHERE status='accepted')=7;
