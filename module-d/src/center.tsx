@@ -15,7 +15,7 @@ import {Documents,CaseList,Tabs} from './connections'
 type SelectRole='university'|'coord'|'student'|'chair'|'customer'
 const roleCards=[
  ['student','Студент','Проекты, кураторы, сертификаты и портфолио',GraduationCap],
- ['chair','Кафедра','Отправить документы, проверить группу и скачать ведомость',Landmark],
+ ['chair','Кафедра','Документы, готовность группы и ведомости',Landmark],
  ['customer','Компания','Кейсы, приёмка работ и предложения стажировок',BriefcaseBusiness],
  ['university','Университет','Кафедры, компании и ход практики по группам',BookOpen]
 ] as const
@@ -180,12 +180,12 @@ function Metrics({p,g,prompt}:{p:CenterData;g:Group;prompt:Prompt}){
 function CompanyDesk({s,change,rank}:{s:State;change:Change;rank:()=>void}){
  const p=s.center!,co=s.companies.find(c=>c.inn===p.inn),[tab,set]=useState('cases')
  return <div className="crm"><section className="deskHead partnerDesk"><div><div className="deskId"><Building2 size={17}/>Кабинет компании</div><h1>{co?.short||p.orders[0]?.customer||'Моя компания'}</h1>
- <p>Предложите задачу и пригласите студентов в команду. Приёмка результата и подтверждённая стажировка добавляют баллы к рейтингу.</p></div></section>
+ <p>{s.centerOnly?'Здесь видны ваши кейсы, отклики студентов и решения по поставкам.':'Предложите задачу и пригласите студентов в команду. Приёмка результата и подтверждённая стажировка добавляют баллы к рейтингу.'}</p></div></section>
  {co&&<button className="standings" onClick={rank}><span>Место в рейтинге <b>№ {co.rank}</b></span><span>Принято кейсов <b>{co.caseCount}</b></span><span>Завершено <b>{co.closed}</b></span><span>Стажировки <b>{co.interns}</b></span><span>Бонусы <b>+{co.casePoints+co.extra}</b></span><span>Всего баллов <b>{points(co.score)}</b></span><ArrowUpRight size={19}/></button>}
- {tab==='cases'&&p.orders.some(o=>last(o.deliveries)?.result==='На проверке')&&<button className="primary full" onClick={()=>set('orders')}>Проверить новую поставку <ChevronRight size={17}/></button>}
+ {tab==='cases'&&p.orders.some(o=>last(o.deliveries)?.result==='На проверке')&&<button className="primary full" onClick={()=>set('orders')}>Открыть новую поставку <ChevronRight size={17}/></button>}
  <Tabs value={tab} onChange={set} tabs={[['cases','Мои кейсы',p.cases?.length],['orders','Проекты и приёмка',p.orders.length]]}/>
  <Placements s={s} change={change}/>
- {tab==='cases'?<CaseList s={s} change={change}/>:p.orders.length?p.orders.slice().reverse().map(o=><div key={o.code}><section className="pane box cover"><h2>{o.code} · {o.title}</h2><p>{o.goal}</p></section><CompanyDecision o={o} s={s} change={change}/><Deliveries project={o}/></div>):<Empty>После назначения проекта здесь появятся поставки команды.</Empty>}
+ {tab==='cases'?<CaseList s={s} change={change}/>:p.orders.length?p.orders.slice().reverse().map(o=><div key={o.code}><section className="pane box cover"><h2>{o.code} · {o.title}</h2><p>{o.goal}</p></section>{!s.centerOnly&&<CompanyDecision o={o} s={s} change={change}/>}<Deliveries project={o}/></div>):<Empty>После назначения проекта здесь появятся поставки команды.</Empty>}
  </div>
 }
 
@@ -195,7 +195,7 @@ function Department({s,base,g,pick}:{s:State;base:Base;g:Group;pick:ReactNode}){
  const docs=p.docs.filter(d=>d.group===g.code)
  return <div className="crm">
  <section className="deskHead"><div><div className="deskId"><Landmark size={17}/>Вуз {g.uni} · Группа {g.code}</div>
- <h1>Кафедра {g.dept}</h1><p>Обменивайтесь документами со студентами и координатором. После проверки результатов скачайте ведомость группы.</p></div></section>
+ <h1>Кафедра {g.dept}</h1><p>{s.centerOnly?'Проверяйте сроки, документы и готовность работ.':'Обменивайтесь документами со студентами и координатором.'} После проверки результатов скачайте ведомость группы.</p></div></section>
  <Stats items={[[ "Студенты",new Set(sh.rows.map(r=>r.code)).size],['Готово строк',sh.ready+' / '+sh.total],['Новые файлы',unread.length],['Срок ведомости',rule?asLocal(rule.due.slice(0,10)):'—']]}/>
  {Object.keys(p.groups).length>1&&pick}
  <Tabs value={tab} onChange={select} tabs={[[ "docs","Документы",unread.length||undefined],['sheet','Ведомость',docs.length||undefined],['people','Студенты',sh.total]]}/>
@@ -223,16 +223,6 @@ export function Center({s,change,rank}:{s:State;change:Change;rank:()=>void}){
  const passport=(code:string)=>{project(code);jump('project')}
  const pick=<GroupSelect groups={groups} value={g?.code} set={group}/>
  if(s.role==='university')return <Campus s={s}/>
- if(s.centerOnly&&s.role!=='coord')return <div className="crm issuedView">
- <Note>Режим центра · Только просмотр. Для изменений обратитесь к координатору.</Note>
- {s.role==='student'&&(m?<><select aria-label="Выбрать проект" value={m.uid} onChange={e=>select(e.target.value)}>
- {p.members.map(item=><option key={item.uid} value={item.uid}>{item.project} · {item.projectInfo.title}</option>)}</select>
- <Profile p={p} m={m}/><section className="pane box"><ProjectBrief member={m}/></section>
- <section className="pane box"><h2>Сертификаты</h2>{p.portfolio.certificates.map(c=><div key={c.id} className="crmLine">{c.title}<Attachment file={c.file}/></div>)}</section></>:<Empty>Нет назначенных проектов.</Empty>)}
- {s.role==='customer'&&(p.orders.length?p.orders.map(o=><section className="pane box" key={o.code}><h2>{o.code} · {o.title}</h2><p>{o.goal}</p><Deliveries project={o}/></section>):<Empty>Нет назначенных проектов.</Empty>)}
- {s.role==='chair'&&(g?<>{pick}<SheetView key={g.code} {...base} g={g} person={()=>{}} readOnly/></>:<Empty>Нет назначенных групп.</Empty>)}
- {p.exchange?.filter(d=>s.role!=='chair'||d.group===g?.code).map(d=><section key={d.id} className="pane box"><h3>{d.title}</h3><Attachment file={d.file}/></section>)}
- </div>
  if(s.role==='student')return <Student s={s} change={change} works={m=><Works m={m}/>}/>
  if(s.role==='customer')return <CompanyDesk s={s} change={change} rank={rank}/>
  if(!g)return <Empty>Для этого назначения нет доступных групп.</Empty>

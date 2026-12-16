@@ -1,6 +1,6 @@
 import {useState,type FormEvent} from 'react'
 import {ArrowRight,Trophy,FileUp,Download,ChevronRight, Plus, Check, X, Pencil,RefreshCw,UserRoundPlus,Info} from 'lucide-react'
-import {State,Company,Item,metrics,keys,points,roles,Weights,asLocal,period,norm,Stats,weightValue} from './model'
+import {State,Company,Item,metrics,keys,points,roles,Weights,eventNumber,planLabel,asLocal,period,norm,Stats,weightValue} from './model'
 import {Modal,Empty,Note} from './ui'
 import {SearchBox} from './calendar'
 
@@ -43,7 +43,7 @@ export function Rating({s,open,admin}:{s:State;open:(c:Company)=>void;admin:()=>
  {help&&<Modal title="Как считаем баллы" close={()=>setHelp(false)}>
  <p className="small muted">Источник · {s.source.source} · проверка {new Date(s.source.checked).toLocaleString('ru-RU',{timeZone:'Asia/Omsk'})} по Омску. Кейсы и мероприятия учебные.</p>
  {s.source.error&&<p className="error">{s.source.error}</p>}
- <p><b>Кейсы.</b> Координатор проверяет задачи от компаний. Каждый принятый кейс приносит {s.caseValue} баллов. За принятый результат по кейсу добавляем ещё 15 баллов один раз, за подтверждённую стажировку — 20. Дубли, заявки на проверке и возвраты не учитываются. Итог может быть выше 100.</p>
+ <p><b>Кейсы.</b> Координатор проверяет задачи от компаний. За одобренный кейс начисляем +{s.caseValue}, за принятый результат один раз +{s.bonuses.closed}, за подтверждённую стажировку +{s.bonuses.intern}. Дубли, заявки на проверке и возвраты не учитываются. Итог может быть выше 100.</p>
  <p><b>Мероприятия.</b> Учитываем опубликованные мероприятия, которые уже начались. Связываем их с организациями по ИНН. Для каждого показателя делим значение компании на максимум по выборке и умножаем на вес. Сумму делим на сумму весов и умножаем на 100.</p>
  <p>Годовой период с {asLocal(s.since)} по {asLocal(s.today)}. Дни считаем включительно в пределах периода, по каждому событию отдельно. Месяц учитываем один раз, если в нём был хотя бы один день мероприятия в пределах периода.</p>
  {keys.map(k=><div key={k} className="apart metric"><span>{metrics[k]}</span><b>{s.weights[k]}</b></div>)}
@@ -59,11 +59,11 @@ function Summary({stats}:{stats:Stats}){
 export function Upload({s,change,registry=false}:Context&{registry?:boolean}){
  const [file,setFile]=useState<File|null>(null),[preview,setPreview]=useState<Preview>(),[error,setError]=useState(''),[busy,setBusy]=useState(false)
  const path='import/'+(registry?'registry':'events')
- const [demo,example]=useState(false)
- const upload=async(confirm:boolean,sample=false)=>{
+ const [demo,example]=useState<false|true|"plan">(false)
+ const upload=async(confirm:boolean,sample:boolean|"plan"=false)=>{
   if(!file&&!sample)return
   const body=new FormData()
-  if(sample)body.set('example','true')
+  if(sample)body.set(sample==='plan'?'plan':'example','true')
   else if(file)body.set('file',file)
   example(sample)
   body.set('version',String(s.version));body.set('confirm',String(confirm))
@@ -74,16 +74,18 @@ export function Upload({s,change,registry=false}:Context&{registry?:boolean}){
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  return <div className="upload">
- {!registry&&<a className="textBtn" href="/template.csv" download><Download size={17}/>Скачать шаблон CSV</a>}
+ {!registry&&<div className="apart"><a className="textBtn" href="/template.csv" download><Download size={17}/>Шаблон CSV</a><a className="textBtn" href="/plan.csv" download><Download size={17}/>План 2027/28</a></div>}
  <p className="muted small">{registry?'ИНН, наименование, статус. До 32 МБ. Загруженный срез действует только в этом учебном пространстве.':'До 300 строк, 1 МБ. Даты в формате ГГГГ-ММ-ДД. Публикация только после одобрения модератора.'} UTF-8 или Windows-1251.</p>
  <label className="file"><FileUp/><span>{file?.name||'Выберите файл CSV'}</span><input type="file" key={file?'picked':'empty'} accept=".csv,text/csv" onChange={e=>{setFile(e.target.files?.[0]||null);setPreview(undefined);example(false);setError('')}}/></label>
+ {!registry&&!file&&!preview&&<button className="secondary full" disabled={busy} onClick={()=>upload(false,'plan')}>Проверить приложение 1 · 17 событий</button>}
  {!registry&&!file&&!preview&&<button className="secondary full" disabled={busy} onClick={()=>upload(false,true)}>Проверить на примере · 2 события</button>}
  {error&&<p className="error" role="alert">{error}</p>}
- {preview?(<><h4>{demo?'Встроенный пример · events.csv':'Проверка файла'}</h4>
+ {preview?(<><h4>{demo==='plan'?'Приложение 1 · план 2027/28':demo?'Встроенный пример · events.csv':'Проверка файла'}</h4>
+ {demo==='plan'&&<Note>Сохраняем сроки из плана. Для поиска по датам берём полные указанные месяцы, а для «в течение года» — с 1 сентября 2027 по 31 августа 2028 года.</Note>}
  {registry?<Summary stats={preview}/>:<p>Новых — {preview.valid}, повторов — {preview.duplicates}, ошибок — {preview.errors.length}</p>}
- {preview.preview.map((x,i)=><div className="sample" key={i}>{x.title||x.short} · {x.start||x.inn}</div>)}
+ {preview.preview.map((x,i)=><div className="sample" key={i}>{x.title||x.short} · {x.planPeriod||x.start||x.inn}</div>)}
  {preview.errors?.slice(0,12).map(x=><p className="error small" key={x}>{x}</p>)}
- <button className="primary full" disabled={busy||(!registry&&!preview.valid)} onClick={()=>upload(true,demo)}>{registry?'Применить реестр':'Передать на модерацию · '+preview.valid}</button></>):file&&<button className="primary full" disabled={busy} onClick={()=>upload(false)}>{busy?'Проверяем…':'Проверить файл'}</button>}</div>
+ <button className="primary full" disabled={busy||(!registry&&!preview.valid)} onClick={()=>upload(true,demo)}>{registry?'Применить реестр':'Передать на модерацию · '+preview.valid}</button><button className="textBtn full" disabled={busy} onClick={()=>{setPreview(undefined);example(false);setFile(null)}}>Выбрать другой файл</button></>):file&&<button className="primary full" disabled={busy} onClick={()=>upload(false)}>{busy?'Проверяем…':'Проверить файл'}</button>}</div>
 }
 
 export function Editor({s,change,item,close}:{item?:Item;close:()=>void}&Context){
@@ -96,8 +98,10 @@ export function Editor({s,change,item,close}:{item?:Item;close:()=>void}&Context
   const data=Object.fromEntries(new FormData(e.currentTarget))
   change('event',{event:{...data,inn},id:item?.id},close)
  }
- return <Modal title={item?'Правка события № '+item.id:'Новое мероприятие'} close={close}><form onSubmit={submit}>
- <label>Наименование мероприятия<input required name="title" defaultValue={item?.title} maxLength={180}/></label>
+ return <Modal title={item?'Правка события № '+eventNumber(item):'Новое мероприятие'} close={close}><form onSubmit={submit}>
+ <label>Наименование мероприятия<input required name="title" defaultValue={item?.title} maxLength={350}/></label>
+ <label>№ п/п в плане<input name="planNo" inputMode="numeric" pattern="[1-9][0-9]{0,8}" placeholder="Назначить автоматически" defaultValue={item?.planNo}/></label>
+ {item&&planLabel(item)&&<Note>{planLabel(item)}. При переносе события в календаре останутся уточнённые даты.</Note>}
  {item?.project&&<Note>Дату защиты меняет координатор в паспорте проекта. Остальные поля можно уточнить здесь.</Note>}
  <div className="sides"><label>Начало<input required readOnly={!!item?.project} type="date" name="start" value={start} onChange={e=>{date(e.target.value);if(end<e.target.value)until(e.target.value)}}/></label><label>Окончание<input required readOnly={!!item?.project} type="date" min={start} name="end" value={end} onChange={e=>until(e.target.value)}/></label></div>
  <div className="sides"><label>Время в Омске<input type="time" name="time" readOnly={!!item?.project} defaultValue={item?.time??'10:00'}/></label><label>Формат<input name="kind" required defaultValue={item?.kind||'Встреча'} list="kinds"/></label></div>
@@ -123,8 +127,8 @@ export function Inbox({s,change,edit}:{edit:(e?:Item)=>void}&Context){
  {!mod&&<section className="pane box"><h2>Импорт мероприятий</h2><Upload s={s} change={change}/></section>}
  <section><h2>{mod?'На проверке':'Мои мероприятия'} <span className="count">{list.length}</span></h2>
  {!list.length&&<Empty>{mod?'Новых заявок нет. Войдите как партнёр и загрузите шаблон CSV.':'Здесь появятся мероприятия, переданные на проверку.'}</Empty>}
- {list.map(e=><article key={e.id} className="pane box request"><div className="tags"><span className="badge">{{pending:'На проверке',rejected:'Возвращено',published:'Опубликовано'}[e.status]}</span><small>№ {e.id} · {e.author}</small></div>
- <h3>{e.title}</h3><b className="small">{period(e)} · {e.time} · {e.kind}</b><p>{e.description}</p>
+ {list.map(e=><article key={e.id} className="pane box request"><div className="tags"><span className="badge">{{pending:'На проверке',rejected:'Возвращено',published:'Опубликовано'}[e.status]}</span><small>№ {eventNumber(e)} · {e.author}</small></div>
+ <h3>{e.title}</h3>{planLabel(e)&&<p className="planInfo">{planLabel(e)}</p>}<b className="small">{[period(e),e.time,e.kind].filter(Boolean).join(' · ')}</b><p>{e.description}</p>
  <p className="small muted">{e.organizer} · {e.inn} {e.place}<br/>{e.audience.join(', ')}</p>
  {e.reason&&<p className="error">{e.reason}</p>}
  {mod&&<div className="actions"><button className="primary" onClick={()=>change('event',{id:e.id,action:'approve'})}><Check size={17}/>Одобрить</button><button className="secondary" onClick={()=>edit(e)}><Pencil size={16}/>Изменить</button><button className="textBtn" onClick={()=>{set(e);comment('')}}>Вернуть</button></div>}</article>)}</section>
@@ -147,6 +151,8 @@ function Share({s,change}:Context){
 export function Admin({s,change}:Context){
  const [tab,go]=useState(0),[weights,set]=useState<Weights>(s.weights),[reset,ask]=useState(false)
  const [role,assign]=useState<keyof typeof roles>('partner'),[blank,empty]=useState(false)
+ const [bonuses,setBonuses]=useState(s.bonuses)
+ const labels={case:'Одобренный кейс',closed:'Принятый результат',intern:'Подтверждённая стажировка'}
  const sum=keys.reduce((a,k)=>a+weights[k],0)
  function user(e:FormEvent<HTMLFormElement>){
   e.preventDefault()
@@ -159,9 +165,13 @@ export function Admin({s,change}:Context){
  <div className="pane box settings">
  {tab===0&&<><h2>Веса рейтинга</h2><p className="muted">Целые числа от 0 до 100. Значения за пределами диапазона заменяются ближайшей границей. Сумма нормируется автоматически.</p>
  {keys.map(k=><div className="weight" key={k}><label htmlFor={k}>{metrics[k]}</label><input aria-label={metrics[k]+' ползунок'} type="range" min="0" max="100" value={weights[k]} onChange={e=>set({...weights,[k]:+e.target.value})}/><input id={k} type="number" inputMode="numeric" min="0" max="100" value={weights[k]} onFocus={e=>e.target.select()} onBlur={e=>{e.target.value=String(weights[k])}} onChange={e=>{const v=weightValue(e.target.value);if(e.target.value)e.target.value=String(v);set({...weights,[k]:v})}}/></div>)}
+ <h3>Баллы за работу со студентами</h3>
+ <p className="muted small">Прибавляются к оценке за мероприятия. Ноль отключает начисление по выбранному показателю.</p>
+ {(Object.keys(labels) as (keyof typeof labels)[]).map(k=><div className="weight" key={k}><label htmlFor={'bonus-'+k}>{labels[k]}</label><input aria-label={labels[k]+' ползунок'} type="range" min="0" max="100" value={bonuses[k]} onChange={e=>setBonuses({...bonuses,[k]:+e.target.value})}/><input id={'bonus-'+k} type="number" inputMode="numeric" min="0" max="100" value={bonuses[k]} onFocus={e=>e.target.select()} onBlur={e=>{e.target.value=String(bonuses[k])}} onChange={e=>setBonuses({...bonuses,[k]:weightValue(e.target.value)})}/></div>)}
  {!sum&&<p className="error">Задайте положительный вес хотя бы одному показателю.</p>}
- <footer><span>Сумма весов · {sum}</span><button className="primary" disabled={!sum} onClick={()=>change('admin/weights',{weights})}>Сохранить веса</button></footer></>}
+ <footer><span>Сумма весов · {sum}</span><button className="primary" disabled={!sum} onClick={()=>change('admin/weights',{weights,bonuses})}>Сохранить веса</button></footer></>}
  {tab===1&&<><h2>Федеральный реестр</h2><p>{s.source.source}</p><p className="small muted">Проверка источника каждые 60 секунд. Выборка по префиксу ИНН 55 и статусу «Действует». Загруженный вручную срез заменяет её до возврата к автообновлению.</p>
+ {s.source.error&&<p role="alert" className="error">{s.source.error}</p>}
  <Summary stats={s.source.stats}/><p className="small hash">SHA-256 · {s.source.sha}</p>
  <button className="secondary" onClick={()=>change('admin/refresh',{})}><RefreshCw size={17}/>Обновить из источника</button><hr/><h3>Другой снимок реестра</h3><Upload s={s} change={change} registry/></>}
  {tab===2&&<><h2>Права внешних кабинетов</h2>

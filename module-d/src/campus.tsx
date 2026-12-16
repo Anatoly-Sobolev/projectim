@@ -11,7 +11,14 @@ export function Stats({items}:{items:[string,string|number][]}){
 }
 export function Gallery({s,enter}:{s:State;enter:(role:'coord'|'student'|'chair'|'customer'|'university')=>void}){
  const [step,choose]=useState(0)
- const tour=[
+ const tour=s.centerOnly?[
+ ['avenue','Компания','Сверить результат','Откройте «Проекты и приёмка». Сравните поставки П01 и замечания заказчика. Решение по документу вносит координатор.','customer'],
+ ['library','Студент','Найти задание и куратора','В разделе «Проекты» откройте «Проект и ТЗ». Там есть задание, контакты, дата защиты и срок сдачи работы.','student'],
+ ['theatre','Координатор','Перенести защиту','В «Проектах» выберите П01 и перенесите защиту. Новая дата появится в календаре и у семи участников.','coord'],
+ ['omgu','Кафедра','Проверить ведомость','Откройте группу А. Проверьте готовность работ и скачайте ведомость после её выпуска координатором.','chair'],
+ ['omgtu','Вуз','Сверить практику по группам','Выберите кафедру и группу. Посмотрите, над какими кейсами работают студенты и где задерживаются документы.','university'],
+ ['omsk','Студент','Открыть портфолио','Сверьте свои проекты, оценки и сертификаты. Для добавления материалов и откликов администратор включает совместную работу.','student']
+ ] as const:[
  ['avenue','Компания','Предложить задачу','Опишите результат, который нужен компании. После одобрения координатором студенты смогут откликнуться.','customer'],
  ['library','Студент','Выбрать кейс','В разделе «Кейсы» опишите свой опыт. Компания пригласит вас, а координатор назначит проект и куратора.','student'],
  ['theatre','Координатор','Сформировать команду','В «Кейсах» зачислите приглашённых студентов. Укажите сроки, техническое задание и контакт куратора.','coord'],
@@ -34,7 +41,7 @@ export function StudentCover({s,profileEdit}:{s:State;profileEdit:()=>void}){
  <div><div className="deskId"><GraduationCap size={17}/>{m.uni==='2'?'ОмГТУ':'Вуз '+m.uni} · Группа {m.group} · {m.code}</div>
  <h1>{who}</h1></div></div>
  <p>{f.about||'Проектная практика · '+m.role}</p>
- <div className="actions"><button className="lightAction" onClick={profileEdit}>Изменить профиль</button><small>Учебный профиль</small></div>
+ <div className="actions">{!s.centerOnly&&<button className="lightAction" onClick={profileEdit}>Изменить профиль</button>}<small>Учебный профиль</small></div>
  </div></section>
  <Stats items={[[ "Баллы рейтинга",f.rating],['Кейсов с зачётом',f.completed],['Сертификаты',f.certificates.length],['Компании',f.companies]]}/></>
 }
@@ -111,7 +118,7 @@ export function Placements({s,change}:Props){
  return <section className="pane box placements"><h2>Стажировки</h2>{list.map(o=><div key={o.id} className="crmLine">
  <div className="apart"><b>{o.company} · {o.project}</b><span className="badge">{{offered:'Предложена',accepted:'Ожидает подтверждения',confirmed:'Подтверждена',declined:'Отклонена'}[o.status]}</span></div>
  <small>Студент {o.student.split(':')[1]}</small><p>{o.terms}</p>
- {s.role==='student'&&o.status==='offered'&&<div className="actions"><button className="primary" onClick={()=>change('participation/intern',{id:o.id,yes:true})}>Принять предложение</button><button className="textBtn" onClick={()=>change('participation/intern',{id:o.id,yes:false})}>Отклонить</button></div>}
+ {!s.centerOnly&&s.role==='student'&&o.status==='offered'&&<div className="actions"><button className="primary" onClick={()=>change('participation/intern',{id:o.id,yes:true})}>Принять предложение</button><button className="textBtn" onClick={()=>change('participation/intern',{id:o.id,yes:false})}>Отклонить</button></div>}
  {s.role==='coord'&&o.status==='accepted'&&<ActionDialog title="Подтверждение стажировки" label="Подтвердить стажировку" change={change} action="intern" fields={{id:o.id}}><label>Основание<input required maxLength={160} name="basis" placeholder="Например, договор № 15"/></label></ActionDialog>}
  </div>)}</section>
 }
@@ -122,7 +129,7 @@ export function CompanyDecision({s,change,o}:{o:Project}&Props){
  {[true,false].map(yes=><ActionDialog key={String(yes)} title={yes?'Принять результат':'Вернуть на доработку'} change={change} label={yes?'Принять':'Вернуть'} style={yes?'primary':'secondary'} action="acceptance" fields={{project:o.code,revision:d.v,approve:yes}}><label>Комментарий команде<textarea required maxLength={240} name="reason" defaultValue={yes?'Результат соответствует заданию':''}/></label></ActionDialog>)}</div></>}
  <details><summary>Команда и стажировки · {o.roster?.length||0}</summary>
  {o.roster?.map(a=><div className="apart crmLine" key={a.id}><span>{a.id.split(':')[1]} · {a.role}</span>{s.center?.internships.some(v=>v.student===a.id)?<small>Предложение отправлено</small>:
- <ActionDialog title={'Стажировка · '+a.id.split(':')[1]} label="Предложить стажировку" action="offer" change={change} fields={{project:o.code,student:a.id}} submit="Предложить"><label>Условия, срок и контакт<textarea name="terms" maxLength={400} rows={4} required/></label><small>После согласия студента координатор подтвердит стажировку. Компания получит 20 баллов.</small></ActionDialog>}</div>)}</details>
+ <ActionDialog title={'Стажировка · '+a.id.split(':')[1]} label="Предложить стажировку" action="offer" change={change} fields={{project:o.code,student:a.id}} submit="Предложить"><label>Условия, срок и контакт<textarea name="terms" maxLength={400} rows={4} required/></label><small>После согласия студента координатор подтвердит стажировку. К рейтингу компании прибавится {s.bonuses.intern}.</small></ActionDialog>}</div>)}</details>
  </section>
 }
 
@@ -140,10 +147,10 @@ export function ReviewQueue({s,change,g}:{g:Group}&Props){
  <p>Работа до {dt(info.deadline)} · Защита {dt(info.defense)}</p>
  {w?<><b>{w.title} · v{w.v}</b><p>{w.proof}</p>{w.file&&<FileLink file={w.file}/>}
  {w.reviews.length>0&&<p className="note">{last(w.reviews).score} баллов · {last(w.reviews).comment}</p>}
- <ActionDialog label={r.review?'Пересмотреть решение':'Оценить работу'} title={'Оценка · '+r.code+' · '+r.project} action="evaluate" fields={{uid:r.uid,revision:w.v}} change={change}>
+ {!s.centerOnly&&<ActionDialog label={r.review?'Пересмотреть решение':'Оценить работу'} title={'Оценка · '+r.code+' · '+r.project} action="evaluate" fields={{uid:r.uid,revision:w.v}} change={change}>
  <p>{w.title} · {w.proof}</p>
  <div className="sides"><label>Баллы из 100<input required name="score" type="number" min="0" max="100"/></label><label>Решение<select name="decision" required><option>Зачёт</option><option>Незачёт</option></select></label></div>
- <label>Отзыв<textarea name="comment" rows={3} maxLength={500} required/></label></ActionDialog></>:<p>Студент ещё не сдал работу.</p>}</details>})}
+ <label>Отзыв<textarea name="comment" rows={3} maxLength={500} required/></label></ActionDialog>}</>:<p>Студент ещё не сдал работу.</p>}</details>})}
  {!results.length&&<Empty>Нет работ с такими условиями.</Empty>}</section>
 }
 export function Templates({group,available}:{group:string;available:boolean}){

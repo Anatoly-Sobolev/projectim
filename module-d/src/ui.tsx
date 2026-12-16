@@ -1,6 +1,6 @@
 import {useEffect,useRef,type ReactNode} from 'react'
 import {X, Trophy, ChevronRight, CalendarDays, MapPin, Clock3, Users, Building2, CircleCheck} from 'lucide-react'
-import {Item,Company,period,State,points,metrics,keys} from './model'
+import {Item,Company,eventNumber,planLabel,period,State,points,metrics,keys} from './model'
 
 export function Modal({title,close,children}:{title:string;close:()=>void;children:ReactNode}){
  const ref=useRef<HTMLDialogElement>(null)
@@ -28,8 +28,8 @@ export function CompanyInfo({co,s,open}:{co:Company;s:State;open:(e:Item)=>void}
  <p className="muted small">{co.name}</p><p className="small">ИНН {co.inn} {co.ogrn&&' · ОГРН '+co.ogrn}</p>
  <p className="verified"><CircleCheck size={16}/> Аккредитация действует по данным среза</p>
  <div className="apart metric"><span>Одобренные кейсы · {co.caseCount}</span><b>+{co.casePoints}</b></div>
- <div className="apart metric"><span>Принятые результаты · {co.closed}</span><b>+{15*co.closed}</b></div>
- <div className="apart metric"><span>Стажировки · {co.interns}</span><b>+{20*co.interns}</b></div>
+ <div className="apart metric"><span>Принятые результаты · {co.closed}</span><b>+{s.bonuses.closed*co.closed}</b></div>
+ <div className="apart metric"><span>Стажировки · {co.interns}</span><b>+{s.bonuses.intern*co.interns}</b></div>
  <h3 className="apart">Мероприятия <b>{points(co.activity)} / 100</b></h3>
  <div className="formula"><div><span>Показатель</span><span>Знач. / макс.</span><span>Вес</span><span>Баллы</span></div>
  {keys.map(k=><div key={k}><span>{metrics[k]}</span><span>{co.metrics[k]} / {s.maxima[k]}</span><span>{s.weights[k]}</span><b>{points(100*s.weights[k]*co.metrics[k]/(s.maxima[k]||1)/sum)}</b></div>)}</div>
@@ -41,8 +41,9 @@ export function CompanyInfo({co,s,open}:{co:Company;s:State;open:(e:Item)=>void}
  </>
 }
 export function Detail({event:e,co,open,edit}:{event:Item;co?:Company;open:(c:Company)=>void;edit?:()=>void}){
- return <><div className="tags"><span className="badge">{e.kind}</span><Top co={co}/><small>№ {e.id} · версия {e.version}</small></div>
+ return <><div className="tags"><span className="badge">{e.kind}</span><Top co={co}/><small>№ {eventNumber(e)} · версия {e.version}</small></div>
  <h3 className="detailTitle">{e.title}</h3>
+ {planLabel(e)&&<p className="planInfo">Сроки по плану · {planLabel(e)}</p>}
  <div className="facts">
  <div><CalendarDays/>{period(e)}</div>
  {e.time&&<div><Clock3/>{e.time} по Омску (UTC+6)</div>}

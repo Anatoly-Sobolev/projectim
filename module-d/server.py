@@ -37,7 +37,7 @@ ROLES = ("partner","moderator","admin",*roster.ROLES)
 DEMO = {"partner":"Partner21!", "moderator":"Moderator21!", "admin":"Admin21!",**center.DEMO_NAMES}
 COOKIE = "projectim_session"
 TTL = 7 * 86400
-VERSION = "2.4.1"
+VERSION = "2.5.0"
 
 
 def connect():
@@ -118,6 +118,11 @@ def health():
     return {"status":"ok","version":VERSION,"active":len(registry.snapshot["companies"])}
 
 
+@app.get("/plan.csv")
+def plan_template():
+    return FileResponse(ROOT/"examples/plan.csv",filename="plan.csv",media_type="text/csv")
+
+
 @app.get("/template.csv")
 def template():
     return FileResponse(ROOT/"examples/events.csv",filename="events.csv",media_type="text/csv")
@@ -152,6 +157,7 @@ def session(request, write=False):
             require(not write,"Сессия истекла. Обновите страницу.",401)
             state=json.loads(shared[1]) if shared else seed(registry.snapshot["companies"])
             space,login,failures,blocked=shared[0] if shared else None,"",0,0
+        state.setdefault("centerOnly", True)
         add_plan_examples(state)
         role=login if login in DEMO else state["users"].get(login,{}).get("role","guest")
         if login in ("other","restricted"):
@@ -205,7 +211,7 @@ def view(ctx):
     if role!="moderator":
         events=[{**e,"author":"","reason":""} if role!="partner" or e["author"]!=ctx["login"] else e for e in events]
     data={"centerOnly":bool(state.get("centerOnly")),"today":day.isoformat(),"since":since,"role":role,"login":ctx["login"],"shared":bool(ctx["room"]),
-          "version":state["version"],"release":VERSION,"events":events,"companies":companies,"caseValue":participation.CASE_POINTS,
+          "version":state["version"],"release":VERSION,"events":events,"companies":companies,"caseValue":participation.bonuses(state)["case"],"bonuses":participation.bonuses(state),
           "weights":state["weights"],"maxima":maxima,"source":{k:v for k,v in source.items() if k!="companies"}}
     if role=="admin":
         code=ctx["db"].execute("SELECT code FROM rooms WHERE space=?",(ctx["id"],)).fetchone()
@@ -310,6 +316,11 @@ def edit(request:Request,body:dict):
             if event.get("project"):
                 require(all(event[k]==obj[k] for k in ("start","end","time")),
                         "Перенос защиты выполняет координатор из паспорта проекта",409)
+            for field in ("planNo","planMonth","planPeriod"):
+                if field in event and field not in body.get("event",{}):
+                    obj[field]=event[field]
+            if (obj["start"],obj["end"])!=(event["start"],event["end"]):
+                obj["planPeriod"]=obj["planMonth"]=""
             event.update(**obj,version=event["version"]+1)
             if decision=="approve":
                 event["status"]="published"
@@ -320,10 +331,12 @@ def edit(request:Request,body:dict):
 
 
 @app.post("/api/import/{kind}")
-def upload(kind:str, request:Request,file:UploadFile|None=None,version:int=Form(...),confirm:bool=Form(False), example:bool=Form(False)):
+def upload(kind:str, request:Request,file:UploadFile|None=None,version:int=Form(...),confirm:bool=Form(False), example:bool=Form(False), plan:bool=Form(False)):
     require(kind in ("events","registry"),"Неизвестный тип импорта")
     limit=32*1024*1024 if kind=="registry" else 1024*1024
-    if example and kind=="events":
+    if plan and kind=="events":
+        raw=(ROOT/"examples/plan.csv").read_bytes()
+    elif example and kind=="events":
         raw=(ROOT/"examples/events.csv").read_bytes()
     else:
         require(file is not None,"Выберите CSV для проверки")
@@ -365,6 +378,11 @@ def manage(action:str, request:Request, body:dict):
             require(isinstance(weights,dict) and set(weights)==set(DEFAULT_WEIGHTS)
                     and all(type(v) in (float,int) and 0<=v<=100 for v in weights.values())
                     and sum(weights.values())>0,"Задайте веса от 0 до 100. Хотя бы один должен быть положительным")
+            rates=body.get("bonuses",participation.bonuses(s))
+            require(isinstance(rates,dict) and set(rates)==set(participation.DEFAULT_BONUSES)
+                    and all(type(v) is int and 0<=v<=100 for v in rates.values()),
+                    "Задайте целые баллы от 0 до 100 для каждого вида участия")
+            s["bonuses"]=rates
             s["weights"]=weights
             return save(ctx,"Веса сохранены. Рейтинг и рекомендации пересчитаны")
         if action=="user":

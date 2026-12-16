@@ -45,49 +45,49 @@ export function Student({s,change,works}:{works:(m:Member)=>ReactNode}&Props){
    {x.current?<ProjectBrief member={x.current} compact/>:<p>{x.result}</p>}
    {x.current&&<small>Защита · {dt(x.current.projectInfo.date)} по Омску</small>}
    <div className="actions"><button className={x.current?'primary':'secondary'} onClick={()=>open({name:'project',project:x})}>{x.current?'Проект и ТЗ':'Подробнее'}</button>
-   <button className="textBtn" onClick={()=>edit(x)}>{saved?<BookmarkCheck size={17}/>:<Bookmark size={17}/>}{saved?'В портфолио':'Добавить в портфолио'}</button></div>
+   {!s.centerOnly&&<button className="textBtn" onClick={()=>edit(x)}>{saved?<BookmarkCheck size={17}/>:<Bookmark size={17}/>}{saved?'В портфолио':'Добавить в портфолио'}</button>}</div>
   </section>
  })}</div>
  <div className="crmStack"><section className="pane box deadlines"><h2>Мои сроки</h2>
  {p.members.flatMap(a=>[
  {label:'Сдать работу · '+a.project,when:a.projectInfo.deadline,submission:true,a},
  {label:'Защита · '+a.project,when:a.projectInfo.date,submission:false,a}]).sort((a,b)=>a.when.localeCompare(b.when)).map(row=>
- <button key={row.label} className="rowLink" onClick={()=>open({name:row.submission?'upload':'project',project:projects.find(j=>j.current===row.a)})}>
+ <button key={row.label} className="rowLink" onClick={()=>open({name:row.submission&&!s.centerOnly?'upload':'project',project:projects.find(j=>j.current===row.a)})}>
  {row.submission?<FileUp/>:<CalendarDays/>}<span>{row.label}<small>{dateText(row.when.slice(0,10),true)} · {row.when.slice(11,16)}</small></span><ChevronRight size={17}/></button>)}
  {m.practice&&<div className="rowLink"><CalendarCheck2/><span>Практика<small>{asLocal(m.practice.start)} — {asLocal(m.practice.end)}</small></span></div>}
  </section><section className="pane box"><div className="apart"><h3>Моё портфолио</h3><Award/></div><p>Проектов выбрано — {included.length}. Сертификатов — {selected.length}.</p>
- <button className="textBtn" onClick={()=>jump('portfolio')}>Собрать портфолио <ArrowRight size={17}/></button></section>
+ <button className="textBtn" onClick={()=>jump('portfolio')}>Открыть портфолио <ArrowRight size={17}/></button></section>
  <details className="pane scoreHelp"><summary>Как растёт рейтинг</summary><p>За каждую зачтённую работу начисляется её оценка из 100. В кейсе компании также нужна приёмка результата. Оценка новой версии заменяет предыдущую. Архив без оценок и загруженные файлы не дают баллов.</p></details><button className="rowLink findCase" onClick={()=>jump('cases')}>Найти новый кейс <ChevronRight size={16}/></button></div></div></>}
  {tab==='cases'&&<CaseList s={s} change={change}/>}
  {tab==='docs'&&<>{groups.length>1&&<div className="groupPick">{groups.map(k=><button key={k} className={'secondary '+((group||m.group)===k?'chosen':'')} onClick={()=>pick(k)}>Группа {k}</button>)}</div>}<Documents key={group} group={group||m.group} s={s} change={change}/></>}
  {tab==='portfolio'&&<div className="twoDesk portfolioDesk"><section className="pane box printTarget dossier">
- <div className="apart"><div><small>Портфолио · Единый проектный центр</small><h2>{identity}</h2></div><button className="textBtn" onClick={()=>open({name:'profile'})}><PenLine size={16}/>Изменить</button></div>
+ <div className="apart"><div><small>Портфолио · Единый проектный центр</small><h2>{identity}</h2></div>{!s.centerOnly&&<button className="textBtn" onClick={()=>open({name:'profile'})}><PenLine size={16}/>Изменить</button>}</div>
  {profile.about&&<p>{profile.about}</p>}
  {profile.skills&&<div className="tags">{profile.skills.split(',').map((sk,i)=><span className="badge" key={i}>{sk.trim()}</span>)}</div>}
  <h3>Проекты</h3>
  {included.map(y=><div key={y.key} className="crmLine"><strong>{y.title}</strong><small>{y.role} · {y.semester}</small><p>{entry(y).text}</p>
- <div className="actions"><button className="textBtn" onClick={()=>edit(y)}>Изменить вклад</button>
- <button className="textBtn muted" onClick={()=>change('participation/entry',{key:y.key,text:entry(y).text,included:false})}>Убрать</button></div></div>)}
- {!included.length&&<p className="muted">Выберите проекты для портфолио.</p>}
+ {!s.centerOnly&&<div className="actions"><button className="textBtn" onClick={()=>edit(y)}>Изменить вклад</button>
+ <button className="textBtn muted" onClick={()=>change('participation/entry',{key:y.key,text:entry(y).text,included:false})}>Убрать</button></div>}</div>)}
+ {!included.length&&<p className="muted">Проектов в подборке пока нет.</p>}
  <h3>Сертификаты</h3>{selected.map(c=><div className="crmLine" key={c.id}><strong>{c.title}</strong><small>{c.issuer} · {asLocal(c.date)}{c.sample?' · Учебный образец':''}</small></div>)}
- {!selected.length&&<p className="muted">Добавьте сертификаты из своего списка.</p>}</section>
+ {!selected.length&&<p className="muted">Сертификатов в подборке пока нет.</p>}</section>
  <div className="crmStack"><section className="pane box"><h3>Состав портфолио</h3><p className="small muted">Сведения о группе, оценках и контактах останутся в личном кабинете.</p>
- {projects.map(y=><button key={y.key} className="rowLink" onClick={()=>edit(y)}>{entry(y).included?<BookmarkCheck/>:<Plus/>}<span>{y.title}<small>{entry(y).included?'В подборке':'Добавить в подборку'}</small></span></button>)}
- <button className="rowLink" onClick={()=>jump('certs')}><Award/><span>Выбрать сертификаты</span><ChevronRight size={17}/></button>
+ {!s.centerOnly&&projects.map(y=><button key={y.key} className="rowLink" onClick={()=>edit(y)}>{entry(y).included?<BookmarkCheck/>:<Plus/>}<span>{y.title}<small>{entry(y).included?'В подборке':'Добавить в подборку'}</small></span></button>)}
+ <button className="rowLink" onClick={()=>jump('certs')}><Award/><span>Список сертификатов</span><ChevronRight size={17}/></button>
  <button className="primary full" disabled={!selected.length&&!included.length} onClick={()=>window.print()}><Printer size={16}/>Печать или сохранение в PDF</button></section></div></div>}
- {tab==='certs'&&<><div className="apart certHead"><h2>Мои сертификаты</h2><button className="primary" onClick={()=>open({name:'add'})}><Plus size={18}/>Добавить сертификат</button></div>
+ {tab==='certs'&&<><div className="apart certHead"><h2>Мои сертификаты</h2>{!s.centerOnly&&<button className="primary" onClick={()=>open({name:'add'})}><Plus size={18}/>Добавить сертификат</button>}</div>
  <div className="caseList">{certs.map(c=><section className="pane box certificate" key={c.id}>
  <div className="apart"><Award size={32}/><small>{c.auto?'За зачтённый проект':c.sample?'Учебный образец':'Загружен студентом'}</small></div><h3>{c.title}</h3>
  <p>{c.issuer} · {asLocal(c.date)}</p>
  {c.file?<FileLink file={c.file}/>:<button className="textBtn" onClick={()=>open({name:'certificate',cert:c})}>Открыть сертификат <ChevronRight size={16}/></button>}
- <label className="check"><input type="checkbox" checked={c.included} onChange={()=>change(c.auto?'participation/award':'participation/entry',{id:c.id,key:'cert:'+c.id,included:!c.included})}/>Показывать в портфолио</label></section>)}</div>
- {!certs.length&&<Empty>Прикрепите PDF первого сертификата.</Empty>}</>}
+ <label className="check"><input type="checkbox" disabled={s.centerOnly} checked={c.included} onChange={()=>change(c.auto?'participation/award':'participation/entry',{id:c.id,key:'cert:'+c.id,included:!c.included})}/>Показывать в портфолио</label></section>)}</div>
+ {!certs.length&&<Empty>Сертификатов пока нет.</Empty>}</>}
  {dialog?.name==='project'&&x&&<Modal title={x.title} close={close}><div className="tags"><span className="badge">{x.role}</span>{x.semester} · {x.code}</div>
  {member?<><ProjectBrief member={member}/>
  <p>Защита · {dt(member.projectInfo.date)} по Омску<br/>Работа до {dt(member.projectInfo.deadline)}</p>
  {member.practice&&<p>Практика · {asLocal(member.practice.start)} — {asLocal(member.practice.end)}<br/>{member.practice.mentor} · {member.practice.basis}</p>}
- <div className="actions"><button className="primary" onClick={()=>open({name:'upload',project:x})}><FileUp size={16}/>Сдать работу</button><button className="textBtn" onClick={()=>edit(x)}>В портфолио</button></div>
- <div className="crm inDialog">{works(member)}</div></>:<><p>{entry(x).text||x.result}</p><button className="primary" onClick={()=>edit(x)}>Оформить для портфолио</button></>}</Modal>}
+ {!s.centerOnly&&<div className="actions"><button className="primary" onClick={()=>open({name:'upload',project:x})}><FileUp size={16}/>Сдать работу</button><button className="textBtn" onClick={()=>edit(x)}>В портфолио</button></div>}
+ <div className="crm inDialog">{works(member)}</div></>:<><p>{entry(x).text||x.result}</p>{!s.centerOnly&&<button className="primary" onClick={()=>edit(x)}>Оформить для портфолио</button>}</>}</Modal>}
  {dialog?.name==='profile'&&<Modal title="О себе" close={close}><form onSubmit={save}>
  <label>Имя или псевдоним<input name="name" defaultValue={profile.name} placeholder={identity} maxLength={90}/></label>
  <label>Чем вы занимаетесь<textarea name="about" rows={4} defaultValue={profile.about} maxLength={600}/></label>

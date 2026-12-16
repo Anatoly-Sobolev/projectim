@@ -74,6 +74,10 @@ main{padding-top:26px}
 .mobileMonth{display:none}
 .eventList{display:grid;gap:12px}
 .event{display:flex;align-items:flex-start;gap:22px;padding:22px;text-align:left;width:100%;transition:border-color .15s}
+.event.recommended{border-inline-start:4px solid #e6ac40;background:linear-gradient(110deg,#fffbef,#fff 60%)}
+.planInfo{font-size:14px;color:#245968;line-height:1.45;margin:6px 0}
+.upload .secondary.full{margin-top:9px}
+.request,.eventBody,.upload,.sample{min-width:0;overflow-wrap:anywhere}
 .event:hover{border-color:#82b0b0}
 .event:hover h3{color:var(--teal)}
 .when{flex:none;display:flex;flex-direction:column;align-items:center;border-radius:12px;color:var(--navy);background:#f0f5f8;min-width:84px;font-size:13px;font-weight:500;padding:10px 8px;gap:1px}

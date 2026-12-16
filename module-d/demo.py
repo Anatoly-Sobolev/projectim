@@ -48,7 +48,7 @@ def seed(companies):
     for n in range(len(codes)):
         for j in range(1+(n*7+9)%11):
             add(n+j, -12-j*46-(n*11)%33, n, 1+(n*3+j)%7, j%(1+n%6), 13, f" · поток {j+1}")
-    state={"events":items,"weights":DEFAULT_WEIGHTS.copy(),"version":1,"users":{},"audit":[]}
+    state={"centerOnly":True,"events":items,"weights":DEFAULT_WEIGHTS.copy(),"version":1,"users":{},"audit":[]}
     add_plan_examples(state)
     return state
 
@@ -65,10 +65,10 @@ def add_plan_examples(state):
              place="Центр · аудитория 203",start="2027-05-17",end="2027-05-17",time="10:00",
              audience=["Студенты","Специалисты"],organizer="Единый проектный центр",
              description="Команда покажет, как повторно загрузить список студентов без дублей. В календаре видна актуальная версия защиты. Состав команды и оценки доступны только по роли."),
-        dict(title="Онлайн-урок «Искусственный интеллект в отраслях»",kind="Онлайн-урок",
-             place="Онлайн",start="2027-09-18",end="2027-10-08",time="",
-             audience=["Школьники","Обучающиеся 1–11 классов"],organizer="Министерство образования",
-             description="Пример по плану мероприятий. Ученики 1–11 классов знакомятся с цифровыми профессиями и применением искусственного интеллекта в разных отраслях.")]
+        dict(title="День открытых дверей проектного центра",kind="День открытых дверей",
+             place="Омск",start="2027-09-18",end="2027-09-18",time="12:00",
+             audience=["Школьники","Студенты"],organizer="Единый проектный центр",
+             description="Познакомьтесь с командами и выберите первый учебный проект.")]
     for i, example in zip((12,24),examples):
         current=next((x for x in state["events"] if x["id"]==i and x["version"]==1 and x["author"]=="demo"),None)
         if not current:

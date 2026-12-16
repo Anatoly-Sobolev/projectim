@@ -5,6 +5,9 @@ from datetime import date, datetime
 from registry import table, column, normalize
 
 FIELDS = {
+    "planNo": ("пп","номерплана","номер","planno"),
+    "planMonth": ("месяцплана","planmonth"),
+    "planPeriod": ("предполагаемыесрокиреализации","planperiod"),
     "title": ("наименованиемероприятия","наименование","название","title"),
     "start": ("начало","датаначала","сроки","предполагаемыесроки","start"),
     "end": ("окончание","датаокончания","конец","end"),
@@ -36,6 +39,10 @@ def validate(data, companies):
         if not isinstance(value, str) or len(value) > (1800 if k=="description" else 350):
             raise ValueError(f"Проверьте поле «{FIELDS[k][0]}»")
         obj[k] = " ".join(value.split())
+    if obj["planNo"]:
+        obj["planNo"] = obj["planNo"].removesuffix(".")
+        if not re.fullmatch(r"[1-9][0-9]{0,8}", obj["planNo"]):
+            raise ValueError("№ п/п должен быть положительным целым числом")
     obj["start"] = date_value(obj["start"])
     obj["end"] = date_value(obj["end"] or obj["start"])
     if obj["start"] > obj["end"]:
@@ -65,7 +72,7 @@ def identity(e):
 
 def parse_events(raw, companies, existing):
     headers, rows, offset = table(raw)
-    cols = {key: column(headers,*variants,prefix=True,optional=key in {"inn","end","time","kind","place"})
+    cols = {key: column(headers,*variants,prefix=True,optional=key in {"inn","end","time","kind","place","planNo","planMonth","planPeriod"})
             for key,variants in FIELDS.items()}
     keys = {identity(e) for e in existing if e["status"] != "rejected"}
     valid, errors, repeats = [], [], 0

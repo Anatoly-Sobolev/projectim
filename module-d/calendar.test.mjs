@@ -12,6 +12,11 @@ const event={id:1,title:'Практикум по проектированию и
 const events=[{...event,id:8,time:'16:00',title:'Программирование',inn:'',organizer:'Центр',description:'Работа с данными',audience:['Студенты']},
  {...event,id:2,start:'2027-04-04',end:'2027-04-05',title:'Вечер открытых проектов',description:'Практика',audience:['Школьники'],inn:'',organizer:'Центр'},
  {...event,id:99,status:'pending'},event]
+test('Поиск по номеру внутри месяца и исходному сроку приложения 1',()=>{
+ const rows=[{...event,id:137,planNo:'2',planPeriod:'В течение месяца',planMonth:'Сентябрь 2027 г.',audience:['Обучающиеся 8-10 кл.']}]
+ assert.deepEqual(ids({num:'2',q:'сентябрь в течение месяца',plan:true,audience:'Школьники'},rows),[137])
+ assert.deepEqual(ids({num:'137'},rows),[])
+})
 const map=new Map([[event.inn,{rank:10,name:'Омский технический университет'}]])
 const ids=(filter,list=events)=>select(list,map,today,{...emptyFilter,...filter},'15:30').map(x=>x.id)
 

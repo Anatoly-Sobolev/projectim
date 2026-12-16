@@ -138,6 +138,12 @@ class Source:
                 return {**data, "source": "Резервная копия · " + self.path.name}
             except (OSError, ValueError, csv.Error):
                 pass
+        if self.path != DEFAULT_SOURCE:
+            try:
+                data, _ = self._read(DEFAULT_SOURCE)
+                return {**data, "source": "Приложение 2 · резервный CSV Омской области"}
+            except (OSError, ValueError, csv.Error):
+                pass
         return dict(companies={}, stats=dict(total=0, invalid=0, outside=0, inactive=0, duplicates=0, active=0),
                     source="Реестр недоступен", sha="")
 

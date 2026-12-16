@@ -8,7 +8,11 @@ import storage
 from registry import today, normalize
 from roster import allowed_groups, field, must, stamp
 
-CASE_POINTS = 5
+DEFAULT_BONUSES = {"case": 5, "closed": 15, "intern": 20}
+
+
+def bonuses(s):
+    return s.get("bonuses", DEFAULT_BONUSES)
 DEMO_INN = "5501246942"
 SAMPLES = [
     (DEMO_INN, "Сервис импорта", "Найти повторы при загрузке списка участников и показать спорные строки.", "Python, SQL"),
@@ -38,7 +42,7 @@ def add_points(companies, s):
             published.setdefault(c["inn"], []).append(c["title"])
     for company in companies:
         titles = published.get(company["inn"], [])
-        bonus = len(titles) * CASE_POINTS
+        bonus = len(titles) * bonuses(s)["case"]
         company.update(caseTitles=titles, caseCount=len(titles), casePoints=bonus, activity=company["score"],
                        score=round(company["score"] + bonus, 2))
     companies.sort(key=lambda c:(-c["score"], -c["caseCount"], -c["metrics"]["recent"], c["inn"]))
@@ -157,7 +161,7 @@ def update(ctx,action,b):
         if b.get("approve") is True:
             must(item["inn"] in ctx["registry"]["companies"],"Компания отсутствует в реестре")
             item["status"]="approved"
-            return f"Кейс опубликован. Компании начислено {CASE_POINTS} баллов"
+            return f"Кейс опубликован. Компания получает +{bonuses(s)['case']}"
         item.update(status="returned",reason=field(b,"reason","Комментарий",400))
         return "Кейс возвращён компании"
     must(item["status"]=="approved" and (not item["project"] or action=="invite") and item["inn"] in ctx["registry"]["companies"],"Набор закрыт")

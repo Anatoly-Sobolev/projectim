@@ -75,6 +75,7 @@ class CenterTest(TestCase):
         self.assertNotIn("center",self.state())
 
     def test_snapshot_recovery(self):
+        self.enable_collaboration()
         if os.getenv("DATABASE_URL") or os.getenv("S3_BUCKET"):
             self.skipTest("SQLite")
         from snapshots import snapshot,restore
@@ -95,7 +96,12 @@ class CenterTest(TestCase):
         with self.assertRaises(FileExistsError):
             restore(copy,target)
 
+    def enable_collaboration(self):
+        self.login("admin")
+        self.action("admin/mode",centerOnly=False)
+
     def test_center_only(self):
+        self.assertTrue(self.state()["centerOnly"])
         self.login("admin")
         self.action("admin/mode",centerOnly=True)
         for who in ("student","chair","customer"):
@@ -109,6 +115,7 @@ class CenterTest(TestCase):
         self.action("participation/apply",id=2,note="Тест")
 
     def test_from_case_to_university(self):
+        self.enable_collaboration()
         self.login("student")
         old=self.center()["portfolio"]["rating"]
         self.action("participation/apply",id=2,note="Макет маршрута")
@@ -147,6 +154,7 @@ class CenterTest(TestCase):
         self.assertEqual(self.c.get("/api/bundle/А").status_code,403)
 
     def test_company_case(self):
+        self.enable_collaboration()
         self.login("customer")
         inn=self.center()["inn"]
         def score():
@@ -169,6 +177,7 @@ class CenterTest(TestCase):
         self.assertEqual(self.center()["cases"][0]["replies"][0]["status"],"invited")
 
     def test_personal_exchange(self):
+        self.enable_collaboration()
         def file(kind,filename,content,**fields):
             payload=json.dumps(dict(title="Пример",version=self.state()["version"],**fields))
             r=self.c.post("/api/material/"+kind,data={"payload":payload},files={"file":(filename,content)})

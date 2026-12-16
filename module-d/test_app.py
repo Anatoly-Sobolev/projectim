@@ -51,6 +51,43 @@ class TestPortal(unittest.TestCase):
             if role!="moderator":self.assertEqual(self.post("event").status_code,403)
             if role!="admin":self.assertEqual(self.post("admin/weights").status_code,403)
 
+    def test_appendix_calendar(self):
+        def plan(confirm=False):
+            return self.client.post("/api/import/events",data=dict(plan=True,confirm=confirm,version=self.state()["version"]))
+        self.assertEqual(plan().status_code,403)
+        self.login("partner")
+        self.assertEqual(plan().json()["valid"],17)
+        self.assertTrue(plan(True).is_success)
+        self.assertEqual(self.upload(raw=(ROOT/"examples/plan.csv").read_bytes()).json()["duplicates"],17)
+        self.login()
+        self.assertFalse(any(e.get("planMonth") for e in self.state()["events"]))
+        self.login("moderator")
+        row=next(e for e in self.state()["events"] if e.get("planPeriod")=="В течение месяца")
+        self.assertEqual((row["planNo"],row["start"],row["end"]),("2","2027-09-01","2027-09-30"))
+        self.assertTrue(self.post("event",id=row["id"],event={"description":"Проверено",**{k:v for k,v in row.items() if not k.startswith("plan") and k!="description"}}).is_success)
+        self.assertTrue(self.post("event",id=row["id"],action="approve").is_success)
+        self.login()
+        public=[e for e in self.state()["events"] if e.get("planMonth")]
+        self.assertEqual(len(public),1)
+        self.assertEqual(public[0]["planPeriod"],"В течение месяца")
+        self.assertEqual(public[0]["description"],"Проверено")
+
+    def test_custom_ranking(self):
+        self.login("admin")
+        values={"case":0,"closed":0,"intern":0}
+        self.assertEqual(self.post("admin/weights",weights=DEFAULT_WEIGHTS,bonuses={**values,"case":101}).status_code,400)
+        self.assertTrue(self.post("admin/weights",weights=DEFAULT_WEIGHTS,bonuses=values).is_success)
+        self.login()
+        companies=self.state()["companies"]
+        self.assertTrue(any(c["caseCount"] for c in companies))
+        self.assertTrue(all(c["score"]==c["activity"] for c in companies))
+        self.assertEqual([x["rank"] for x in companies],list(range(1,len(companies)+1)))
+
+    def test_missing_external_registry(self):
+        source=Source(server.DATA/"unavailable.csv",server.DATA)
+        self.assertTrue(source.snapshot["error"])
+        self.assertEqual(source.snapshot["stats"]["active"],127)
+
     def test_moderation(self):
         n=len(self.state()["events"])
         self.login("partner")

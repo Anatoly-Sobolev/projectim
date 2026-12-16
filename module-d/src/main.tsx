@@ -33,6 +33,22 @@ function App(){
  const [error,warn]=useState(''),[msg,notify]=useState('')
  const reload=async()=>{const state:State=await api('state');set(state);return state}
  useEffect(()=>{reload().catch(err=>warn(err.message))},[])
+ useEffect(()=>{
+  if(!s||busy||login||event||co||editing!==undefined||!['home','calendar','ranking'].includes(page))return
+  let active=true,loading=false
+  const refresh=async()=>{
+   if(document.hidden||loading)return
+   loading=true
+   try{
+    const next:State=await api('state')
+    if(active)set(next)
+   }catch{/* При временном обрыве связи сохраняем открытый список. */}
+   finally{loading=false}
+  }
+  const timer=setInterval(refresh,60000)
+  document.addEventListener('visibilitychange',refresh)
+  return()=>{active=false;clearInterval(timer);document.removeEventListener('visibilitychange',refresh)}
+ },[s,page,busy,login,event,co,editing])
  useEffect(()=>{if(!msg)return;const t=setTimeout(()=>notify(''),4500);return()=>clearTimeout(t)},[msg])
  const close=()=>{detail(undefined);company(undefined);edit(undefined);ask(false)}
  const navigate=(p:Page)=>{go(p);close();window.scrollTo(0,0);const url=new URL(location.href);url.searchParams.set('view',p);history.replaceState(null,'',url)}
@@ -69,6 +85,7 @@ function App(){
  <main className="wrap" aria-busy={busy} data-page={page} data-role={s.role}>
  {s.shared&&<div className="sharedInfo"><span>Общее пространство · {roles[s.role]}</span><a href="/">Личная демоверсия</a></div>}
  {atHome&&<Entrance inspect={inspect} s={s} enter={login=>s.role===login?navigate('projects'):s.shared?ask(true):change('login',{login,password:accounts[login]})} open={open} calendar={()=>navigate('calendar')} rank={()=>navigate('ranking')}/>}
+ {page==='projects'&&s.center&&s.centerOnly&&['student','customer','chair'].includes(s.role)&&<Note>Режим центра · Изменения вносит координатор. {!s.shared&&'Для обмена файлами и работы с кейсами администратор может включить совместную работу в разделе «Пользователи».'}</Note>}
  {page==='projects'&&s.center&&<Center key={s.role+s.login} s={s} change={change} rank={()=>navigate('ranking')}/>}
  {page==='calendar'&&<Calendar s={s} open={open} company={inspect} ranking={()=>navigate('ranking')} create={()=>editor()}/>}
  {page==='ranking'&&<Rating s={s} open={inspect} admin={()=>navigate('work')}/>}

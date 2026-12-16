@@ -10,8 +10,6 @@ import participation as part
 import storage
 from roster import must, field, stamp
 
-CLOSED_POINTS = 15
-INTERN_POINTS = 20
 
 def organization(s, project):
     if project["code"]=="П01":
@@ -25,11 +23,12 @@ def accepted(project):
 
 def bonus(s, companies):
     p=center.ensure(s)
+    rates=part.bonuses(s)
     for co in companies:
         codes={c["project"] for c in part.cases(s) if c["inn"]==co["inn"] and c["status"]=="approved" and c["project"]}
         closed=sum(accepted(p["projects"][k]) for k in codes if k in p["projects"])
         places=sum(i["inn"]==co["inn"] and i["status"]=="confirmed" for i in p.get("internships",[]))
-        extra=closed*CLOSED_POINTS + places*INTERN_POINTS
+        extra=closed*rates["closed"] + places*rates["intern"]
         co.update(closed=closed,interns=places,extra=extra,score=round(co["score"]+extra,2))
     companies.sort(key=lambda c:(-c["score"],-c["caseCount"],-c["metrics"]["recent"],c["inn"]))
     for i,c in enumerate(companies,1):
@@ -240,7 +239,7 @@ def operate(ctx,action,b):
             return "Ответ сохранён"
         must(role=="coord" and scope=="all" and offer["status"]=="accepted","Подтвердить может координатор после согласия студента",403)
         offer.update(status="confirmed",basis=field(b,"basis","Основание",160))
-        return "Стажировка подтверждена · +20 баллов"
+        return f"Стажировка подтверждена · +{part.bonuses(s)['intern']}"
     if action=="resolve":
         doc=next((d for d in part.visible_files(ctx) if d["id"]==b.get("id")),None)
         must(role=="chair" and doc and doc["sender"]!="chair","Нет доступа",403)

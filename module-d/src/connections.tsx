@@ -38,8 +38,8 @@ export function Documents({s,change,group}:{group:string}&Props){
  const start=(id='',doc?:Exchange)=>{version(doc);to(id);show(true)}
  const close=()=>show(false)
  return <section className="pane box flowBox">
- <div className="apart"><h2>Обмен документами</h2><button className="primary" onClick={()=>start()}><FileUp size={17}/>Отправить документ</button></div>
- <p className="muted">{chair?'Передавайте документы координатору или отдельному студенту.':'Отправляйте документы на кафедру и получайте ответы.'} Группа {group}.</p>
+ <div className="apart"><h2>Обмен документами</h2>{!s.centerOnly&&<button className="primary" onClick={()=>start()}><FileUp size={17}/>Отправить документ</button>}</div>
+ <p className="muted">{s.centerOnly?'Документы и история версий.':chair?'Передавайте документы координатору или отдельному студенту.':'Отправляйте документы на кафедру и получайте ответы.'} Группа {group}.</p>
  <Templates group={group} available={!!items.length}/>
  {items.length>0&&<input type="search" value={q} aria-label="Поиск документов" placeholder="Документ, файл или код студента" onChange={e=>search(e.target.value)}/>}
  <div className="chips">{[['all','Все'],['in','Входящие'],['out','Отправленные'],['history','История']].map(([k,t])=><button key={k} className={mode===k?'chosen':''} onClick={()=>filter(k)}>{t}</button>)}</div>
@@ -52,9 +52,9 @@ export function Documents({s,change,group}:{group:string}&Props){
    <strong>{d.title} · v{d.v||1}</strong><FileLink file={d.file}/>
    {d.due&&<small className={!d.received&&d.due<s.today?'late':''}>{d.due<s.today&&!d.received?'Просрочено · ':'Срок · '}{d.due.split('-').reverse().join('.')}</small>}
    {d.resolution&&<div className="reply">{d.resolution} {d.comment&&' · '+d.comment}</div>}
-   {d.next?<small>Есть более новая версия</small>:own?<button className="textBtn" onClick={()=>start(d.student,d)}>Загрузить новую версию</button>:chair&&!d.resolution&&<div className="actions"><button className="secondary" onClick={()=>change('participation/resolve',{id:d.id,approve:true})}>Принять документ</button>
+   {d.next?<small>Есть более новая версия</small>:s.centerOnly?null:own?<button className="textBtn" onClick={()=>start(d.student,d)}>Загрузить новую версию</button>:chair&&!d.resolution&&<div className="actions"><button className="secondary" onClick={()=>change('participation/resolve',{id:d.id,approve:true})}>Принять документ</button>
    <ActionDialog title="Вернуть документ" label="Вернуть на доработку" action="resolve" fields={{id:d.id,approve:false}} change={change}><label>Что исправить<textarea name="comment" maxLength={300} required/></label></ActionDialog></div>}
-   {!own&&!d.next&&<div className="actions">{!d.received&&<button className="secondary" onClick={()=>change('participation/received',{id:d.id})}><Check size={16}/>Подтвердить получение</button>}<button className="textBtn" onClick={()=>start(d.student)}>Ответить файлом</button></div>}
+   {!s.centerOnly&&!own&&!d.next&&<div className="actions">{!d.received&&<button className="secondary" onClick={()=>change('participation/received',{id:d.id})}><Check size={16}/>Подтвердить получение</button>}<button className="textBtn" onClick={()=>start(d.student)}>Ответить файлом</button></div>}
   </article>
  })}
  {compose&&<Modal title="Отправить документ" close={close}><FileForm s={s} change={change} close={()=>{close();filter('all')}} kind="exchange" fields={prev?{group,previous:prev.id}:{group}} submit="Отправить">
@@ -88,8 +88,8 @@ export function CaseList({s,change}:Props){
  }
  return <>
  <div className="caseIntro apart"><div><h2>{student?'Кейсы компаний':coord?'Кейсы от компаний':'Кейсы компании'}</h2>
- <p className="muted">{student?'Выберите задачу и расскажите, чем вы можете помочь команде.':coord?'Одобренные задачи увидят студенты. За каждый принятый кейс компания получает '+s.caseValue+' баллов.':'Опишите задачу для студентов. После проверки координатором она появится в списке кейсов.'}</p></div>
- {company&&co&&<button className="primary" onClick={()=>open({action:'propose'})}><Plus size={18}/>Предложить кейс</button>}</div>
+ <p className="muted">{s.centerOnly&&!coord?'Здесь видны задачи, требования и статусы откликов.':student?'Выберите задачу и расскажите, чем вы можете помочь команде.':coord?'Одобренные задачи увидят студенты. За каждый принятый кейс компания получает '+s.caseValue+' баллов.':'Опишите задачу для студентов. После проверки координатором она появится в списке кейсов.'}</p></div>
+ {!s.centerOnly&&company&&co&&<button className="primary" onClick={()=>open({action:'propose'})}><Plus size={18}/>Предложить кейс</button>}</div>
  {company&&!co&&<p className="note">Для подачи кейсов администратор должен связать аккаунт с действующей компанией по ИНН.</p>}
  <div className="chips caseFilters"><button className={filter==='all'?'chosen':''} onClick={()=>setFilter('all')}>Все · {list.length}</button>
  {student||company?<button className={filter==='mine'?'chosen':''} onClick={()=>setFilter('mine')}>{student?'Мои отклики':'С откликами'}</button>:null}
@@ -102,10 +102,10 @@ export function CaseList({s,change}:Props){
  <h3>{c.title}</h3><p>{c.goal}</p><small>{c.skills}</small>
  {c.reason&&<p className="error">{c.reason}</p>}
  {coord&&c.status==='pending'&&<div className="actions"><button className="primary" onClick={()=>change('participation/decide',{id:c.id,approve:true})}><Check size={16}/>Одобрить</button><button className="textBtn" onClick={()=>open({action:'decide',row:c})}>Вернуть</button></div>}
- {company&&c.status==='returned'&&<button className="textBtn" onClick={()=>open({action:'propose',row:c})}>Исправить и отправить заново</button>}
- {student&&!c.replies.length&&<div className="actions"><button className="secondary" onClick={()=>open({action:'apply',row:c})}><Send size={16}/>Откликнуться</button></div>}
+ {!s.centerOnly&&company&&c.status==='returned'&&<button className="textBtn" onClick={()=>open({action:'propose',row:c})}>Исправить и отправить заново</button>}
+ {!s.centerOnly&&student&&!c.replies.length&&<div className="actions"><button className="secondary" onClick={()=>open({action:'apply',row:c})}><Send size={16}/>Откликнуться</button></div>}
  {c.replies.map(r=><div key={r.student} className="reply"><strong className="inline"><MessagesSquare size={16}/>{student?'Мой отклик':'Студент '+r.student.replace(':',' / ')}</strong><p>{r.note}</p>
- {company&&r.status==='pending'?<div className="actions"><button className="primary" onClick={()=>change('participation/invite',{id:c.id,student:r.student,accept:true})}>Пригласить</button><button className="textBtn" onClick={()=>change('participation/invite',{id:c.id,student:r.student,accept:false})}>Отклонить</button></div>:<b className="small">{outcomes[r.status]}</b>}
+ {!s.centerOnly&&company&&r.status==='pending'?<div className="actions"><button className="primary" onClick={()=>change('participation/invite',{id:c.id,student:r.student,accept:true})}>Пригласить</button><button className="textBtn" onClick={()=>change('participation/invite',{id:c.id,student:r.student,accept:false})}>Отклонить</button></div>:<b className="small">{outcomes[r.status]}</b>}
  {coord&&r.status==='invited'&&<Enrol c={c} r={r} s={s} change={change}/>}
  {student&&r.status==='invited'&&<small>Координатор видит приглашение. После зачисления задание появится в «Проектах».</small>}</div>)}
  </article>

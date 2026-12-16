@@ -1,6 +1,6 @@
 import {useState,useMemo, useEffect} from 'react'
 import {ArrowRight,ChevronLeft, ChevronRight, Clock3, MapPin, Search,SlidersHorizontal, CalendarDays, Trophy, X, Users,Plus} from 'lucide-react'
-import {emptyFilter,Filter,Item,Company,State,select,asLocal,toDate,dateText,omskTime} from './model'
+import {eventNumber,planLabel,emptyFilter,Filter,Item,Company,State,select,asLocal,toDate,dateText,omskTime} from './model'
 import {Top,Modal,Empty} from './ui'
 
 const unique=(v:string[])=>[...new Set(v)].sort((a,b)=>a.localeCompare(b,'ru'))
@@ -9,9 +9,9 @@ const dayName=(s:string)=>toDate(s).toLocaleDateString('ru-RU',{weekday:'short'}
 const monthName=(s:string)=>toDate(s).toLocaleDateString('ru-RU',{month:'long',year:'numeric'}).replace(' г.','')
 const num=(n:number)=>String(n).padStart(2,'0')
 const iso=(d:Date)=>d.getFullYear()+'-'+num(d.getMonth()+1)+'-'+num(d.getDate())
-function Month({s,choose,selected}:{s:State;choose:(d:string)=>void;selected:string}){
- const [first,set]=useState((selected||s.today).slice(0,7)+'-01')
- useEffect(()=>{if(selected)set(selected.slice(0,7)+'-01')},[selected])
+function Month({s,choose,selected,focus}:{focus:string;s:State;choose:(d:string)=>void;selected:string}){
+ const [first,set]=useState((selected||focus).slice(0,7)+'-01')
+ useEffect(()=>{set((selected||focus).slice(0,7)+'-01')},[selected,focus])
  const dt=toDate(first),offset=(dt.getDay()+6)%7
  const change=(n:number)=>set(iso(new Date(dt.getFullYear(),dt.getMonth()+n,1)))
  const dates=Array.from({length:Math.ceil((offset+new Date(dt.getFullYear(),dt.getMonth()+1,0).getDate())/7)*7},(_,i)=>iso(new Date(dt.getFullYear(),dt.getMonth(),i-offset+1)))
@@ -56,6 +56,7 @@ export function Calendar({s,open,company,ranking,create}:{s:State;open:(e:Item)=
  useEffect(()=>{const tick=setInterval(()=>setClock(omskTime()),15000);return()=>clearInterval(tick)},[])
  const results=useMemo(()=>select(s.events,companies,s.today,f,clock),[s,f,companies,clock])
  const isDay=f.to===f.from&&f.from
+ const focus=results[0]?.start||s.today
  const apply=(x:Filter)=>{set(x);more(12);toggle(false)}
  const datePick=(d:string)=>{apply({...emptyFilter,from:d,to:d});setMonth(false)}
  const active=Object.entries(f).filter(([k,v])=>v&&k!=='q').length
@@ -67,7 +68,8 @@ export function Calendar({s,open,company,ranking,create}:{s:State;open:(e:Item)=
  <div className="columns"><section>
  <div className="chips"><button className={!f.audience?'chosen':''} onClick={()=>apply({...f,audience:''})}>Все</button>
  {audiences.map(a=><button key={a} className={a===f.audience?'chosen':''} onClick={()=>apply({...f,audience:a===f.audience?'':a})}>{a}</button>)}
- <button className={'rec '+(f.top?'chosen':'')} onClick={()=>apply({...f,top:!f.top})}><Trophy size={15}/>Топ-10</button></div>
+ <button className={'rec '+(f.top?'chosen':'')} onClick={()=>apply({...f,top:!f.top})}><Trophy size={15}/>Топ-10</button>
+ {s.events.some(e=>e.status==='published'&&e.planMonth)&&<button className={f.plan?'chosen':''} onClick={()=>apply({...f,plan:!f.plan})}>Из плана</button>}</div>
  <div className="apart resultTitle"><h2>{isDay?dateText(isDay,true):active||f.q?'Найдено':'Ближайшие события'} <span className="count">{results.length}</span></h2>
  <div className="actions">{!!(active||f.q)&&<button className="textBtn" onClick={()=>apply(emptyFilter)}>Сбросить</button>}
  <button className="mobileMonth secondary" aria-label="Выбрать дату" onClick={()=>setMonth(true)}><CalendarDays size={18}/></button>
@@ -76,21 +78,22 @@ export function Calendar({s,open,company,ranking,create}:{s:State;open:(e:Item)=
  {results.length===0&&<Empty>По заданным условиям событий нет.<br/><button className="textBtn" onClick={()=>apply(emptyFilter)}>Показать ближайшие</button></Empty>}
  <div className="eventList">{results.slice(0,limit).map(e=>{
  const co=companies.get(e.inn)
- return <button className="event pane" key={e.id} onClick={()=>open(e)}>
+ return <button className={'event pane'+(co&&co.rank<=10?' recommended':'')} key={e.id} onClick={()=>open(e)}>
  <div className={'when '+(e.start===s.today?'current':'')}><b>{e.start.slice(-2)}</b><span>{mon(e.start)} · {dayName(e.start)}</span><small>{e.start===s.today?'Сегодня':e.start.slice(0,4)}</small></div>
- <div className="eventBody"><div className="tags"><span className="type">{e.kind}</span><Top co={co}/><small>№ {e.id}</small></div>
+ <div className="eventBody"><div className="tags"><span className="type">{e.kind}</span><Top co={co}/><small>№ {eventNumber(e)}</small></div>
  <h3>{e.title}</h3>
+ {planLabel(e)&&<p className="planInfo">{planLabel(e)}</p>}
  <div className="meta">{e.time&&<span><Clock3/>{e.time}</span>}{e.end!==e.start&&<span>по {dateText(e.end)}</span>}{e.place&&<span><MapPin/>{e.place}</span>}<span><Users/>{e.audience.join(', ')}</span></div>
  <p className="companyName">{e.organizer}</p></div><ChevronRight className="edge"/></button>})}</div>
  {results.length>limit&&<button className="secondary full" onClick={()=>more(limit+12)}>Показать ещё · осталось {results.length-limit}</button>}
  {!(active||f.q)&&<button className="textBtn full" onClick={()=>apply({...f,archive:true})}>Включить прошедшие события</button>}
  </section>
- <aside><div className="desktopMonth"><Month s={s} choose={datePick} selected={isDay||''}/></div>
+ <aside><div className="desktopMonth"><Month s={s} focus={focus} choose={datePick} selected={isDay||''}/></div>
  <section className="leaders pane"><h3><Trophy/>Лидеры рейтинга</h3>
  {s.companies.slice(0,3).map(c=><button className="rowLink" key={c.inn} onClick={()=>company(c)}><strong>{c.rank}</strong><span>{c.short}</span><b>{points(c.score)}</b></button>)}
  <button className="textBtn" onClick={ranking}>Весь рейтинг <ArrowRight size={16}/></button></section>
  </aside></div>
  {filters&&<Filters events={s.events.filter(x=>x.status==='published')} f={f} cancel={()=>toggle(false)} done={apply}/>}
- {month&&<Modal title="Выберите день" close={()=>setMonth(false)}><Month s={s} choose={datePick} selected={isDay||''}/></Modal>}
+ {month&&<Modal title="Выберите день" close={()=>setMonth(false)}><Month s={s} focus={focus} choose={datePick} selected={isDay||''}/></Modal>}
  </>
 }
