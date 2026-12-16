@@ -35,6 +35,7 @@ CREATE TABLE cohort (
     FOREIGN KEY (department_id,university_id) REFERENCES department(id,university_id),
     FOREIGN KEY (policy_id,department_id) REFERENCES policy(id,department_id),
     UNIQUE (department_id,code,term),
+    UNIQUE (id,policy_id),
     UNIQUE (id,university_id,term)
 );
 -- Одно досье на человека в пределах вуза. При переводе в другой вуз нужно
@@ -129,13 +130,39 @@ CREATE TABLE notice (
         CHECK(status IN ('queued','accepted','retry','superseded','manual')),
     attempts int NOT NULL DEFAULT 0 CHECK(attempts>=0),
     receipt text,
+    outcome_at timestamptz,
+    manual_by text,
+    manual_reason text,
     PRIMARY KEY (project_id,event_id,rev,participation_id,channel),
     FOREIGN KEY (project_id,event_id,rev) REFERENCES event_version,
     FOREIGN KEY (participation_id,project_id) REFERENCES participation(id,project_id),
-    CHECK(status NOT IN ('accepted','manual') OR nullif(btrim(receipt),'') IS NOT NULL)
+    CHECK((status IN ('accepted','manual')) = (outcome_at IS NOT NULL)),
+    CHECK(status NOT IN ('accepted','manual') OR nullif(btrim(receipt),'') IS NOT NULL),
+    CHECK(CASE WHEN status='manual'
+        THEN nullif(btrim(manual_by),'') IS NOT NULL AND nullif(btrim(manual_reason),'') IS NOT NULL
+        ELSE manual_by IS NULL AND manual_reason IS NULL END)
 );
 CREATE INDEX notice_pending ON notice (project_id,event_id,rev)
     WHERE status IN ('queued','retry');
+
+-- З3. Один исход на участие, даже если у него несколько каналов.
+-- До защиты берём план. После защиты пересчитываем по фактическому старту.
+CREATE VIEW notice_coverage AS
+WITH recipients AS (
+    SELECT e.project_id,e.id AS event_id,e.current_rev AS rev,a.id AS participation_id,
+           coalesce(bool_or(n.status='accepted' AND n.outcome_at < coalesce(e.actual_at,v.starts_at)),false) AS ok,
+           coalesce(bool_or(n.status='manual' AND n.outcome_at < coalesce(e.actual_at,v.starts_at)),false) AS backup
+    FROM event e JOIN event_version v ON (v.project_id,v.event_id,v.rev)=(e.project_id,e.id,e.current_rev)
+    JOIN participation a ON a.project_id=e.project_id AND a.active
+    LEFT JOIN notice n ON (n.project_id,n.event_id,n.rev,n.participation_id)=(e.project_id,e.id,e.current_rev,a.id)
+    GROUP BY e.project_id,e.id,e.current_rev,a.id
+)
+SELECT project_id,event_id,rev,count(*) AS total,
+       count(*) FILTER(WHERE ok) AS via_channel,
+       count(*) FILTER(WHERE backup AND NOT ok) AS via_manual,
+       count(*) FILTER(WHERE NOT (ok OR backup)) AS unresolved,
+       round(100.0*count(*) FILTER(WHERE ok OR backup)/count(*),1) AS coverage_pct
+FROM recipients GROUP BY project_id,event_id,rev;
 
 CREATE FUNCTION move_defense(p int,e int,expected int,dt timestamptz,why text,who text)
 RETURNS int LANGUAGE plpgsql SET search_path = pilot, pg_temp AS $$
@@ -215,10 +242,16 @@ CREATE TABLE delivery (
 CREATE TABLE document (
     id int PRIMARY KEY,
     policy_id int NOT NULL REFERENCES policy,
+    cohort_id int NOT NULL,
+    center_id int NOT NULL REFERENCES organization,
+    created_by text NOT NULL,
+    FOREIGN KEY(cohort_id,policy_id) REFERENCES cohort(id,policy_id),
     kind text NOT NULL CHECK(kind IN ('sheet','certificate','practice')),
     file_ref text NOT NULL,
+    sent_by text,
     sent_at timestamptz,
     received_at timestamptz,
+    CHECK((sent_at IS NULL) = (sent_by IS NULL)),
     CHECK(received_at IS NULL OR (sent_at IS NOT NULL AND received_at>=sent_at))
 );
 CREATE TABLE document_line (
@@ -227,7 +260,11 @@ CREATE TABLE document_line (
     work_rev int NOT NULL,
     review_rev int NOT NULL,
     grade_rev int NOT NULL,
+    project_id int NOT NULL,
+    delivery_rev int,
     PRIMARY KEY(document_id,participation_id),
+    FOREIGN KEY(participation_id,project_id) REFERENCES participation(id,project_id),
+    FOREIGN KEY(project_id,delivery_rev) REFERENCES delivery(project_id,rev),
     FOREIGN KEY(participation_id,work_rev,review_rev,grade_rev) REFERENCES grade
 );
 -- Личная история, включая прошлые участия. Фильтры приложения задают область просмотра.
@@ -242,10 +279,11 @@ LEFT JOIN LATERAL (SELECT * FROM review WHERE participation_id=a.id AND work_rev
     ORDER BY rev DESC LIMIT 1) r ON true;
 
 -- Только последние редакции. Новая версия работы требует новой экспертизы и оценки.
-CREATE FUNCTION ready_rows(who text,dept int,policy_no int)
-RETURNS TABLE (participation_id int,work_rev int,review_rev int,grade_rev int)
+CREATE FUNCTION ready_rows(who text,group_no int,policy_no int,center_no int)
+RETURNS TABLE (participation_id int,work_rev int,review_rev int,grade_rev int,project_id int,delivery_rev int)
 LANGUAGE sql STABLE SET search_path=pilot,pg_temp AS $$
-SELECT a.id,w.rev,r.rev,m.rev
+SELECT a.id,w.rev,r.rev,m.rev,j.id,
+       CASE WHEN j.company_id IS NOT NULL AND k.require_acceptance THEN d.rev END
 FROM participation a
 JOIN project j ON j.id=a.project_id
 JOIN cohort g ON g.id=a.cohort_id
@@ -257,7 +295,7 @@ JOIN LATERAL (SELECT * FROM review WHERE participation_id=a.id AND work_rev=w.re
 JOIN LATERAL (SELECT * FROM grade WHERE participation_id=a.id AND work_rev=w.rev AND review_rev=r.rev
     ORDER BY rev DESC LIMIT 1) m ON true
 LEFT JOIN LATERAL (SELECT * FROM delivery WHERE project_id=j.id ORDER BY rev DESC LIMIT 1) d ON true
-WHERE g.department_id=dept AND k.id=policy_no AND r.score IS NOT NULL
+WHERE g.id=group_no AND j.center_id=center_no AND k.id=policy_no AND r.score IS NOT NULL
  AND (j.company_id IS NULL OR NOT k.require_acceptance OR d.decision='accepted')
  AND (j.level=0 OR nullif(btrim(a.admission),'') IS NOT NULL)
  AND a.active
@@ -273,14 +311,96 @@ RETURNS SETOF track LANGUAGE sql STABLE SET search_path=pilot,pg_temp AS $$
     ORDER BY t.term,t.participation_id
 $$;
 
--- Издавать нужно от имени действующего координатора. В продуктивной системе
--- роль API получает только нужные процедуры, реквизиты подключения закрыты от клиентов.
+-- Перед изменением строк блокируем их общий документ. Область черновика постоянна.
+CREATE FUNCTION guard_line() RETURNS trigger LANGUAGE plpgsql SET search_path=pilot,pg_temp AS $$
+DECLARE d document;
+BEGIN
+    IF TG_OP='UPDATE' AND NEW.document_id<>OLD.document_id THEN
+        RAISE EXCEPTION 'Cannot move a line between documents' USING ERRCODE='P1005';
+    END IF;
+    SELECT * INTO STRICT d FROM document
+        WHERE id=CASE WHEN TG_OP='DELETE' THEN OLD.document_id ELSE NEW.document_id END FOR UPDATE;
+    IF d.sent_at IS NOT NULL THEN
+        RAISE EXCEPTION 'Published document is immutable' USING ERRCODE='P1005';
+    END IF;
+    IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+    IF NOT EXISTS (SELECT FROM ready_rows(d.created_by,d.cohort_id,d.policy_id,d.center_id) x
+        WHERE (x.participation_id,x.work_rev,x.review_rev,x.grade_rev,x.project_id,x.delivery_rev)
+        IS NOT DISTINCT FROM
+        (NEW.participation_id,NEW.work_rev,NEW.review_rev,NEW.grade_rev,NEW.project_id,NEW.delivery_rev)) THEN
+        RAISE EXCEPTION 'Row outside group or no longer current' USING ERRCODE='P1003';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER validate_line BEFORE INSERT OR UPDATE OR DELETE ON document_line
+    FOR EACH ROW EXECUTE FUNCTION guard_line();
+
+-- Проверяем состав и редакции при самом переходе из черновика в отправленный документ.
+-- У ведомости должен совпасть весь набор участий, у личного документа ровно одно.
+CREATE FUNCTION guard_document() RETURNS trigger LANGUAGE plpgsql SET search_path=pilot,pg_temp AS $$
+DECLARE expected int; attached int; valid int;
+BEGIN
+    IF TG_OP='INSERT' THEN
+        IF NEW.sent_at IS NOT NULL THEN
+            RAISE EXCEPTION 'Start with a draft' USING ERRCODE='P1005';
+        END IF;
+        RETURN NEW;
+    END IF;
+    IF OLD.sent_at IS NOT NULL THEN
+        IF TG_OP='DELETE' OR OLD.received_at IS NOT NULL OR
+           (to_jsonb(NEW)-'received_at') IS DISTINCT FROM (to_jsonb(OLD)-'received_at') THEN
+            RAISE EXCEPTION 'Only receipt may be registered' USING ERRCODE='P1005';
+        END IF;
+        RETURN NEW;
+    END IF;
+    IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+    IF (NEW.id,NEW.cohort_id,NEW.center_id,NEW.policy_id,NEW.kind,NEW.created_by)
+       IS DISTINCT FROM (OLD.id,OLD.cohort_id,OLD.center_id,OLD.policy_id,OLD.kind,OLD.created_by) THEN
+        RAISE EXCEPTION 'Document scope is fixed' USING ERRCODE='P1005';
+    END IF;
+    IF NEW.sent_at IS NULL THEN RETURN NEW; END IF;
+    IF NEW.kind='sheet' THEN
+        SELECT count(*) INTO expected FROM participation a JOIN project j ON j.id=a.project_id
+        WHERE a.cohort_id=NEW.cohort_id AND j.center_id=NEW.center_id AND a.active;
+    ELSE
+        expected:=1;
+    END IF;
+    SELECT count(*),count(x.participation_id) INTO attached,valid
+    FROM document_line l LEFT JOIN ready_rows(NEW.sent_by,NEW.cohort_id,NEW.policy_id,NEW.center_id) x
+        ON (l.participation_id,l.work_rev,l.review_rev,l.grade_rev,l.project_id,l.delivery_rev)
+        IS NOT DISTINCT FROM
+           (x.participation_id,x.work_rev,x.review_rev,x.grade_rev,x.project_id,x.delivery_rev)
+    WHERE l.document_id=NEW.id;
+    IF expected=0 OR expected<>attached OR attached<>valid THEN
+        RAISE EXCEPTION 'Incomplete, stale or out of scope' USING ERRCODE='P1006';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER validate_document BEFORE INSERT OR UPDATE OR DELETE ON document
+    FOR EACH ROW EXECUTE FUNCTION guard_document();
+
+-- Утверждённые решения исправляются новой редакцией. Ссылка старого выпуска остаётся точной.
+CREATE FUNCTION keep_evidence() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_TABLE_NAME='delivery' AND TG_OP='UPDATE' THEN
+        IF OLD.decision='waiting' AND NEW.decision IN ('accepted','revise') AND
+           (NEW.project_id,NEW.rev,NEW.file_ref)=(OLD.project_id,OLD.rev,OLD.file_ref) THEN
+            RETURN NEW;
+        END IF;
+    END IF;
+    RAISE EXCEPTION 'Add a new revision of %',TG_TABLE_NAME USING ERRCODE='P1004';
+END $$;
+CREATE TRIGGER keep_work BEFORE UPDATE OR DELETE ON work_sample FOR EACH ROW EXECUTE FUNCTION keep_evidence();
+CREATE TRIGGER keep_review BEFORE UPDATE OR DELETE ON review FOR EACH ROW EXECUTE FUNCTION keep_evidence();
+CREATE TRIGGER keep_grade BEFORE UPDATE OR DELETE ON grade FOR EACH ROW EXECUTE FUNCTION keep_evidence();
+CREATE TRIGGER keep_delivery BEFORE UPDATE OR DELETE ON delivery FOR EACH ROW EXECUTE FUNCTION keep_evidence();
+
 CREATE FUNCTION attach_row(who text,doc int,participation_no int)
 RETURNS void LANGUAGE plpgsql SET search_path=pilot,pg_temp AS $$
 BEGIN
     INSERT INTO document_line
-    SELECT d.id,x.* FROM document d JOIN policy k ON k.id=d.policy_id
-        CROSS JOIN LATERAL ready_rows(who,k.department_id,k.id) x
+    SELECT d.id,x.* FROM document d
+        CROSS JOIN LATERAL ready_rows(who,d.cohort_id,d.policy_id,d.center_id) x
         WHERE d.id=doc AND d.sent_at IS NULL AND x.participation_id=participation_no;
     IF NOT FOUND THEN RAISE EXCEPTION 'Row not allowed' USING ERRCODE='P1003'; END IF;
 END $$;

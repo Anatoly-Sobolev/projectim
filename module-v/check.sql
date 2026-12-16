@@ -66,9 +66,35 @@ BEGIN
     EXCEPTION WHEN SQLSTATE 'P1001' THEN NULL; END;
     ASSERT (SELECT count(*) FROM notice)=7;
 END $$;
-UPDATE notice SET status='accepted',attempts=1,receipt='ok' WHERE participation_id<>7;
+UPDATE notice SET status='accepted',attempts=1,receipt='ok',outcome_at='2027-05-17 09:15' WHERE participation_id<>7;
 UPDATE notice SET status='retry',attempts=1 WHERE participation_id=7;
 SELECT rev,status,count(*) AS records FROM notice GROUP BY rev,status ORDER BY status;
+DO $$
+BEGIN
+    ASSERT (SELECT (via_channel,via_manual,unresolved,coverage_pct)=(6,0,1,85.7)
+            FROM notice_coverage WHERE project_id=1 AND rev=2);
+    BEGIN
+        UPDATE notice SET status='manual',outcome_at='2027-05-17 09:19',receipt='звонок'
+            WHERE participation_id=7;
+        RAISE EXCEPTION 'No operator and reason';
+    EXCEPTION WHEN check_violation THEN NULL; END;
+END $$;
+-- Отдельная ветка З3. Два канала у С01 не увеличивают число адресатов.
+SAVEPOINT alternate_channel;
+INSERT INTO notice(project_id,event_id,rev,participation_id,channel,status,attempts,receipt,
+    outcome_at,manual_by,manual_reason)
+ VALUES (1,1,2,1,'phone','manual',1,'звонок','2027-05-17 09:18','coord','дубль'),
+        (1,1,2,7,'phone','manual',1,'звонок','2027-05-18 14:31','coord','резерв');
+DO $$
+BEGIN
+    ASSERT (SELECT (total,via_channel,via_manual,unresolved)=(7,6,0,1)
+            FROM notice_coverage WHERE project_id=1);
+    UPDATE event SET actual_at='2027-05-18 14:32' WHERE project_id=1;
+    ASSERT (SELECT (total,via_channel,via_manual,coverage_pct)=(7,6,1,100)
+            FROM notice_coverage WHERE project_id=1);
+END $$;
+ROLLBACK TO alternate_channel;
+-- Независимый тест порядка версий, не продолжение показа от 17 мая.
 SAVEPOINT second_move;
 DO $$
 BEGIN
@@ -88,13 +114,15 @@ BEGIN
     EXCEPTION WHEN SQLSTATE 'P1004' THEN NULL; END;
     ASSERT (SELECT count(*) FROM notice WHERE rev=2 AND status='superseded')=1;
     ASSERT (SELECT count(*) FROM notice WHERE rev=3 AND status='queued')=7;
+    ASSERT (SELECT (via_channel,via_manual,unresolved)=(0,0,7) FROM notice_coverage WHERE project_id=1 AND rev=3);
     ASSERT (SELECT ends FROM practice WHERE participation_id=4)='2027-05-28';
 END $$;
 ROLLBACK TO second_move;
-UPDATE notice SET status='accepted',attempts=2,receipt='ok' WHERE participation_id=7;
+UPDATE notice SET status='accepted',attempts=2,receipt='ok',outcome_at='2027-05-17 09:20' WHERE participation_id=7;
 UPDATE event SET actual_at='2027-05-18 14:30' WHERE project_id=1;
 UPDATE project SET phase='submitted' WHERE id=1;
-INSERT INTO work_sample VALUES (4,1,'Проверка импорта','Дубликат отклонён','closed',false),
+INSERT INTO work_sample VALUES (1,1,'Форма импорта','Проверка формата пройдена',NULL,false),
+ (4,1,'Проверка импорта','Дубликат отклонён','closed',false),
  (5,1,'Оформление','Проверено',NULL,false);
 INSERT INTO review(participation_id,work_rev,rev,score,feedback,expert,entered_by,source_ref)
  VALUES (4,1,1,90,'Проверка пройдена','expert','coord','Протокол 1'),
@@ -103,11 +131,12 @@ INSERT INTO grade(participation_id,work_rev,review_rev,rev,mark,teacher,entered_
  VALUES (4,1,1,1,'Зачёт','teacher','coord','Ответ 1'),(5,1,1,1,'Зачёт','teacher','coord','Ответ 2');
 INSERT INTO delivery(project_id,rev,file_ref,decision,decided_by,entered_by,source_ref)
  VALUES (1,1,'v1','revise','customer','coord','Ответ 3');
-INSERT INTO document(id,policy_id,kind,file_ref) VALUES (1,1,'sheet','лист-1');
+INSERT INTO document(id,policy_id,cohort_id,center_id,created_by,kind,file_ref)
+ VALUES (1,1,1,1,'coord','sheet','лист-1');
 DO $$
 BEGIN
-    ASSERT NOT EXISTS(SELECT FROM ready_rows('coord',1,1));
-    ASSERT NOT EXISTS(SELECT FROM ready_rows('coord',2,2));
+    ASSERT NOT EXISTS(SELECT FROM ready_rows('coord',1,1,1));
+    ASSERT NOT EXISTS(SELECT FROM ready_rows('coord',2,2,1));
     BEGIN
         PERFORM attach_row('coord',1,4);
         RAISE EXCEPTION 'Missing acceptance';
@@ -121,25 +150,118 @@ UPDATE project SET phase='ready' WHERE id=1;
 SAVEPOINT missing_score;
 DO $$
 BEGIN
-    ASSERT NOT EXISTS(SELECT FROM ready_rows('coord',2,2));
+    ASSERT NOT EXISTS(SELECT FROM ready_rows('coord',2,2,1));
     INSERT INTO review(participation_id,work_rev,rev,score,feedback,expert,entered_by,source_ref)
         VALUES (5,1,2,0,'Ноль за критерий','expert','coord','Протокол 3');
-    ASSERT NOT EXISTS(SELECT FROM ready_rows('coord',2,2));
+    ASSERT NOT EXISTS(SELECT FROM ready_rows('coord',2,2,1));
     INSERT INTO grade(participation_id,work_rev,review_rev,rev,mark,teacher,entered_by,source_ref)
         VALUES (5,1,2,1,'Незачёт','teacher','coord','Ответ 5');
-    ASSERT (SELECT count(*) FROM ready_rows('coord',2,2) WHERE participation_id=5)=1;
-    ASSERT NOT EXISTS(SELECT FROM ready_rows('coord',1,1) WHERE participation_id=5);
+    ASSERT (SELECT count(*) FROM ready_rows('coord',2,2,1) WHERE participation_id=5)=1;
+    ASSERT NOT EXISTS(SELECT FROM ready_rows('coord',1,1,1) WHERE participation_id=5);
+END $$;
+-- Б и В подчиняются кафедре 2 и редакции 2. С06 из В тоже готов.
+INSERT INTO work_sample VALUES (6,1,'Работа С06','Проверено',NULL,false);
+INSERT INTO review(participation_id,work_rev,rev,score,feedback,expert,entered_by,source_ref)
+ VALUES (6,1,1,80,'Готово','expert','coord','Протокол 6');
+INSERT INTO grade(participation_id,work_rev,review_rev,rev,mark,teacher,entered_by,source_ref)
+ VALUES (6,1,1,1,'Зачёт','teacher','coord','Ответ 6');
+INSERT INTO document(id,policy_id,cohort_id,center_id,created_by,kind,file_ref)
+ VALUES (2,2,2,1,'coord','sheet','лист-Б');
+SELECT attach_row('coord',2,5);
+DO $$
+BEGIN
+    ASSERT (SELECT count(*) FROM ready_rows('coord',3,2,1) WHERE participation_id=6)=1;
+    ASSERT NOT EXISTS(SELECT FROM ready_rows('coord',2,2,1) WHERE participation_id=6);
+    BEGIN
+        PERFORM attach_row('coord',2,6);
+        RAISE EXCEPTION 'Confused groups of the same department';
+    EXCEPTION WHEN SQLSTATE 'P1003' THEN NULL; END;
+    BEGIN
+        INSERT INTO document_line SELECT 2,x.* FROM ready_rows('coord',3,2,1) x;
+        RAISE EXCEPTION 'Direct insert from another group';
+    EXCEPTION WHEN SQLSTATE 'P1003' THEN NULL; END;
+    ASSERT (SELECT count(*) FROM document_line WHERE document_id=2)=1;
 END $$;
 ROLLBACK TO missing_score;
-SELECT * FROM ready_rows('coord',1,1);
+SELECT * FROM ready_rows('coord',1,1,1);
 SELECT attach_row('coord',1,4);
+DO $$
+BEGIN
+    ASSERT (SELECT (total,via_channel,via_manual,unresolved,coverage_pct)=(7,7,0,0,100)
+            FROM notice_coverage WHERE project_id=1 AND rev=2);
+    ASSERT (SELECT delivery_rev FROM document_line WHERE document_id=1 AND participation_id=4)=2;
+    BEGIN
+        UPDATE document SET sent_at='2027-05-25 14:00',sent_by='coord' WHERE id=1;
+        RAISE EXCEPTION 'Only one line is ready';
+    EXCEPTION WHEN SQLSTATE 'P1006' THEN NULL; END;
+END $$;
+
+-- Продолжение примера с отдельными условными решениями для остальных 26 участий.
+SAVEPOINT full_sheet;
+UPDATE event SET actual_at='2027-05-17 10:00' WHERE project_id<>1;
+UPDATE project SET phase='ready' WHERE id<>1;
+INSERT INTO work_sample
+    SELECT id,1,'Личный вклад','Тест пройден',NULL,false FROM participation
+    WHERE cohort_id=1 AND id NOT IN (1,4);
+INSERT INTO review(participation_id,work_rev,rev,score,feedback,expert,entered_by,source_ref)
+    SELECT id,1,1,85,'Принято','expert','coord','Доп. протокол '||id::text FROM participation
+    WHERE cohort_id=1 AND id<>4;
+INSERT INTO grade(participation_id,work_rev,review_rev,rev,mark,teacher,entered_by,source_ref)
+    SELECT id,1,1,1,'Зачёт','teacher','coord','Итог '||id::text FROM participation
+    WHERE cohort_id=1 AND id<>4;
+INSERT INTO delivery(project_id,rev,file_ref,decision,decided_by,entered_by,source_ref)
+    SELECT id,1,'Файл '||id::text,'accepted','customer','coord','Приёмка '||id::text
+    FROM project WHERE id<>1;
+INSERT INTO document_line SELECT 1,x.* FROM ready_rows('coord',1,1,1) x WHERE participation_id<>4;
+DO $$
+BEGIN
+    ASSERT (SELECT count(*) FROM document_line WHERE document_id=1)=27;
+    BEGIN
+        UPDATE document SET sent_at='2027-05-25 15:10',sent_by='restricted' WHERE id=1;
+        RAISE EXCEPTION 'Sender outside scope';
+    EXCEPTION WHEN SQLSTATE 'P1006' THEN NULL; END;
+    BEGIN
+        INSERT INTO grade(participation_id,work_rev,review_rev,rev,mark,teacher,entered_by,source_ref)
+            VALUES (4,1,1,2,'Незачёт','teacher','coord','Ответ 7');
+        UPDATE document SET sent_at='2027-05-25 15:10',sent_by='coord' WHERE id=1;
+        RAISE EXCEPTION 'Stale grade';
+    EXCEPTION WHEN SQLSTATE 'P1006' THEN NULL; END;
+    BEGIN
+        INSERT INTO delivery(project_id,rev,file_ref,decision,decided_by,entered_by,source_ref)
+            VALUES (1,3,'v3','accepted','customer','coord','Ответ 8');
+        UPDATE document SET sent_at='2027-05-25 15:10',sent_by='coord' WHERE id=1;
+        RAISE EXCEPTION 'Stale delivery';
+    EXCEPTION WHEN SQLSTATE 'P1006' THEN NULL; END;
+    UPDATE document SET sent_at='2027-05-25 15:10',sent_by='coord' WHERE id=1;
+    UPDATE document SET received_at='2027-05-25 15:25' WHERE id=1;
+    ASSERT (SELECT d.sent_at<d.received_at AND d.received_at<k.due_at
+            FROM document d JOIN policy k ON k.id=d.policy_id WHERE d.id=1);
+    INSERT INTO work_sample VALUES(4,2,'Новая версия','Проверено',NULL,false);
+    ASSERT (SELECT count(*) FROM ready_rows('coord',1,1,1))=26;
+    ASSERT (SELECT work_rev FROM document_line WHERE document_id=1 AND participation_id=4)=1;
+    BEGIN
+        DELETE FROM document_line WHERE document_id=1 AND participation_id=4;
+        RAISE EXCEPTION 'An issued row was removed';
+    EXCEPTION WHEN SQLSTATE 'P1005' THEN NULL; END;
+    BEGIN
+        UPDATE document SET sent_at=NULL,sent_by=NULL,received_at=NULL WHERE id=1;
+        RAISE EXCEPTION 'Published sheet became a draft';
+    EXCEPTION WHEN SQLSTATE 'P1005' THEN NULL; END;
+    BEGIN
+        UPDATE grade SET mark='Незачёт' WHERE participation_id=4;
+        RAISE EXCEPTION 'Historical mark changed';
+    EXCEPTION WHEN SQLSTATE 'P1004' THEN NULL; END;
+END $$;
+SELECT d.id,count(*) AS issued_lines, d.sent_at,d.received_at FROM document d
+    JOIN document_line l ON l.document_id=d.id WHERE d.id=1 GROUP BY d.id;
+ROLLBACK TO full_sheet;
 INSERT INTO project VALUES (12,1,NULL,'У00','2026-2',0,'Учебный проект','archived');
 INSERT INTO participation VALUES (40,4,2,5,12,'2026-2','Тестировщик',NULL,false);
 SELECT student_id,term,title,role_name,cohort_id FROM center_history('coord',1,4);
 DO $$
 BEGIN
-    ASSERT NOT EXISTS(SELECT FROM ready_rows('restricted',1,1));
-    ASSERT NOT EXISTS(SELECT FROM ready_rows('other',1,1));
+    ASSERT NOT EXISTS(SELECT FROM ready_rows('restricted',1,1,1));
+    ASSERT NOT EXISTS(SELECT FROM ready_rows('other',1,1,1));
     ASSERT NOT EXISTS(SELECT FROM center_history('other',1,4));
     ASSERT (SELECT array_agg(cohort_id ORDER BY term) FROM center_history('coord',1,4))=ARRAY[5,1];
     ASSERT (SELECT array_agg(role_name ORDER BY term) FROM center_history('coord',1,4))
@@ -148,7 +270,7 @@ BEGIN
     ASSERT (SELECT count(*) FROM document_line)=1;
     ASSERT (SELECT count(*) FROM notice WHERE status='accepted')=7;
     INSERT INTO work_sample VALUES(4,2,'Следующая редакция','Проверено',NULL,false);
-    ASSERT NOT EXISTS(SELECT FROM ready_rows('coord',1,1));
+    ASSERT NOT EXISTS(SELECT FROM ready_rows('coord',1,1,1));
     ASSERT (SELECT work_rev FROM document_line WHERE document_id=1)=1;
 END $$;
 SELECT 'OK' AS result;
