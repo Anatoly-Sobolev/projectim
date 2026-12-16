@@ -137,7 +137,8 @@ def detail(x,y,w,h,head,body,sz=11.5,co=TEAL):
     text(x,y,head,12.9,"B",co,maxw=w)
     para(x,y+21,w,body,sz,"R",BODY,1.28,cap=h-21)
 
-TOTAL = 26
+TOTAL = 30
+SOURCES = 26
 HERE = Path(__file__).resolve().parent
 OUT = ROOT / "output" / "pdf" / "21.03.pdf"
 PGS = {}
@@ -175,7 +176,7 @@ def page(group,title,sub="",src=""):
     line(L,555,R,555)
     if src:
         text(L,566,src,9.5,"S",MUTE,maxw=570)
-        if pg!=TOTAL: jump(L,558,568,24,TOTAL)
+        if pg!=SOURCES: jump(L,558,568,24,SOURCES)
     text(R-73,565,"ПИН-код   /   21",9.6,"S",MUTE,"r")
     text(R,564,f"{pg:02d}  /  {TOTAL}",10.4,"B",TEAL,"r")
     if pg>1:jump(R-64,558,30,26,pg-1)
@@ -204,6 +205,39 @@ def begin(x,y):
 
 def arrow(x,y,x2,y2,co=GRAPH):
     path([(x,y),(x2,y2)],co,1.15,5,False,True)
+
+def er_mark(endpoint,adjacent,multiplicity,color=NAVY):
+    """Crow's Foot. У таблицы показываем максимум, дальше от неё минимум."""
+    x,y=endpoint
+    dx,dy=adjacent[0]-x,adjacent[1]-y
+    length=abs(dx)+abs(dy)
+    assert (dx==0) != (dy==0) and length>=19
+    dx,dy=dx/length,dy/length
+    # Оставляем видимый зазор между знаками на коротких связях общей схемы.
+    unit=.84 if length<41 else 1
+    def pos(distance,offset=0):
+        distance*=unit
+        offset*=unit
+        return (x+dx*distance-dy*offset,y+dy*distance+dx*offset)
+    def tick(distance):
+        line(*pos(distance,-5),*pos(distance,5),color,1.2)
+    assert multiplicity in ("1","0..1","0..*","1..*")
+    if multiplicity.endswith("*"):
+        for side in (-5.6,5.6):
+            line(*pos(0,side),*pos(10),color,1.2)
+    else:
+        tick(5)
+    if multiplicity.startswith("0"):
+        dot(*pos(14),3.7*unit,WHITE,color,1.1)
+    else:
+        tick(11)
+
+def er_relation(points,start="1",end="0..*",color=NAVY):
+    """Соединяет таблицы. Обозначение у каждого конца относится к этой таблице."""
+    assert all((x==xx) != (y==yy) for (x,y),(xx,yy) in zip(points,points[1:]))
+    path(points,color,1.13,0)
+    er_mark(points[0],points[1],start,color)
+    er_mark(points[-1],points[-2],end,color)
 
 def build():
     global c, pg
