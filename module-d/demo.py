@@ -27,6 +27,8 @@ def seed(companies):
     def add(index, delta, company, duration, group, hour, edition=""):
         start = now + timedelta(days=delta)
         title, kind, place, description = TOPICS[index % len(TOPICS)]
+        if company is not None and not codes:
+            return
         code = codes[company % len(codes)] if company is not None else ""
         org = companies[code]["short"] if code else "Единый проектный центр"
         items.append(dict(id=len(items)+1, title=title+edition, kind=kind, place=place,

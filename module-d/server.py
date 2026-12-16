@@ -24,8 +24,7 @@ from registry import ROOT, DEFAULT_SOURCE, DEFAULT_WEIGHTS, Source, parse_regist
 
 DATA = Path(os.getenv("APP_DATA", ROOT / "data"))
 DATA.mkdir(exist_ok=True, parents=True)
-registry = Source(os.getenv("REGISTRY_CSV", DEFAULT_SOURCE))
-registry.refresh()
+registry = Source(os.getenv("REGISTRY_CSV", DEFAULT_SOURCE), DATA)
 ROLES = ("partner","moderator","admin")
 DEMO = {"partner":"Partner21!", "moderator":"Moderator21!", "admin":"Admin21!"}
 COOKIE = "projectim_session"
