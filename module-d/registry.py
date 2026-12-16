@@ -69,9 +69,10 @@ def short_name(label):
 def parse_registry(raw):
     headers, rows, offset = table(raw)
     inn = column(headers, "инн", "inn", "идентификационныйномерналогоплательщика")
-    title = column(headers, "наименованиеорганизации", "полноенаименованиеорганизации", "полноенаименованиеюридическоголица", "наименованиеюридическоголица", "полноенаименование", "наименование", "название", "name", "организация", "сокращенноенаименование", "полноеназвание", "краткоенаименование", "orgname", "fullname")
+    title = column(headers, "наименованиеорганизации", "полноенаименованиеорганизации", "полноенаименованиеюридическоголица", "наименованиеюридическоголица", "полноенаименование", "наименование", "название", "name", "организация", "сокращенноенаименование", "полноеназвание", "краткоенаименование", "orgname", "fullname", "nameorganization")
     status = column(headers, "статусаккредитации", "статусгосударственнойаккредитации", "статусзаписи", "статус", "status", "состояние", "accreditationstatus", "аккредитация")
     ogrn = column(headers, "огрн", "ogrn", optional=True)
+    name_inn = column(headers, "nameinn", optional=True)
     stats = dict(total=0, invalid=0, outside=0, inactive=0, duplicates=0)
     companies = {}
     for row in rows:
@@ -81,6 +82,12 @@ def parse_registry(raw):
         if len(row) != len(headers):
             raise ValueError(f"Строка {offset + rows.line_num}: ожидалось полей {len(headers)}, получено {len(row)}")
         code = re.sub(r"\s+", "", row[inn]).strip('="\'')
+        # В приложении 2 табличный редактор удалил ведущие нули.
+        # Восполняем их только при точном совпадении с полем Name_INN.
+        if name_inn is not None and re.fullmatch(r"[0-9]{8,9}",code):
+            tail = re.search(r"(?<![0-9])([0-9]{10})$", row[name_inn].strip())
+            if tail and tail[1] == code.zfill(10):
+                code = tail[1]
         name = " ".join(row[title].split())
         if not re.fullmatch(r"[0-9]{10}", code) or not name or len(name) > 500 or not row[status].strip():
             stats["invalid"] += 1
@@ -92,7 +99,7 @@ def parse_registry(raw):
             stats["duplicates"] += 1
         else:
             companies[code] = {"inn": code, "name": name, "short": short_name(name),
-                               "ogrn": row[ogrn].strip()[:20] if ogrn is not None and ogrn < len(row) else ""}
+                               "ogrn": row[ogrn].strip() if ogrn is not None and re.fullmatch(r"[0-9]{13}",row[ogrn].strip()) else ""}
     if not companies:
         raise ValueError("Нет действующих организаций с десятизначным ИНН, начинающимся на 55. Сохранён предыдущий реестр.")
     if len(companies) > 2500:
@@ -151,7 +158,7 @@ class Source:
                 version = stat.st_mtime_ns, stat.st_size
                 if version != self.version:
                     data, raw = self._read(self.path)
-                    data["source"] = "Открытый срез · 03.11.2026 · ИНН 55" if self.path == DEFAULT_SOURCE else self.path.name
+                    data["source"] = "Приложение 2 · Омская область · ИНН 55" if self.path == DEFAULT_SOURCE else self.path.name
                     if self.cache:
                         try:
                             self._save(raw)

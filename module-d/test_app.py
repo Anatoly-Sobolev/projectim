@@ -159,6 +159,17 @@ class TestPortal(unittest.TestCase):
                 self.assertTrue(restored["error"])
                 self.assertEqual(restored["companies"], good["companies"])
 
+    def test_organizers_export(self):
+        data = ("id;Name_Organization;OGRN;INN;Status;Name_INN\r\n"
+                "1;Омск;1,054E+12;5501246942;Действует;Омск 5501246942\r\n"
+                "2;Другое;1,023E+12;554005451;Действует;Другое 0554005451\r\n"
+                "3;Короткий;;554005451;Действует;Без подтверждения\r\n")
+        source=parse_registry(data.encode("cp1251"))
+        self.assertEqual(list(source["companies"]),["5501246942"])
+        self.assertEqual(source["companies"]["5501246942"]["ogrn"],"")
+        self.assertEqual(source["stats"]["outside"],1)
+        self.assertEqual(source["stats"]["invalid"],1)
+
     def test_registry_headers(self):
         for header in ("Статус договора", "Состояние счёта", "StatusCode"):
             with self.subTest(header=header), self.assertRaises(ValueError):

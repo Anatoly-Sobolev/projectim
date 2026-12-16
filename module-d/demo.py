@@ -21,7 +21,13 @@ GROUPS = [["Студенты","Специалисты"],["Студенты"],["�
 
 def seed(companies):
     now = today()
-    codes = list(companies)[:16]
+    # Учебные события привязаны к ИНН, порядок строк в выгрузке произвольный.
+    demo_inns = ("5505200064", "5503012410", "5503087920", "5506034684",
+                 "5501052672", "5507083860", "5505025670", "5501093076",
+                 "5501246942", "5503204458", "5503069343", "5504210101",
+                 "5503245503", "5503226846", "5504243210", "5501259839")
+    codes = [k for k in demo_inns if k in companies]
+    codes.extend(sorted(set(companies).difference(codes))[:16-len(codes)])
     items = []
 
     def add(index, delta, company, duration, group, hour, edition=""):
