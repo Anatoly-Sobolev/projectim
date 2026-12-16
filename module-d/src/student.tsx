@@ -43,7 +43,7 @@ export function Student({s,change,works}:{works:(m:Member)=>ReactNode}&Props){
    <button className="projectTitle" onClick={()=>open({name:'project',project:x})}>{x.title}<ChevronRight size={20}/></button>
    <div className="tags"><b>{x.role}</b>{review&&<span>{review.score} из 100</span>}{grade&&grade.review===review?.v&&<span className="inline"><Check size={16}/>{grade.decision}</span>}{work&&!review&&<span>На проверке</span>}</div>
    {x.current?<ProjectBrief member={x.current} compact/>:<p>{x.result}</p>}
-   {x.current&&<small>Защита · {dt(x.current.projectInfo.date)} по Омску</small>}
+   {x.current&&<small>Защита · {dt(x.current.projectInfo.date)} по Омску · v{x.current.projectInfo.version}</small>}
    <div className="actions"><button className={x.current?'primary':'secondary'} onClick={()=>open({name:'project',project:x})}>{x.current?'Проект и ТЗ':'Подробнее'}</button>
    {!s.centerOnly&&<button className="textBtn" onClick={()=>edit(x)}>{saved?<BookmarkCheck size={17}/>:<Bookmark size={17}/>}{saved?'В портфолио':'Добавить в портфолио'}</button>}</div>
   </section>
@@ -84,10 +84,14 @@ export function Student({s,change,works}:{works:(m:Member)=>ReactNode}&Props){
  {!certs.length&&<Empty>Сертификатов пока нет.</Empty>}</>}
  {dialog?.name==='project'&&x&&<Modal title={x.title} close={close}><div className="tags"><span className="badge">{x.role}</span>{x.semester} · {x.code}</div>
  {member?<><ProjectBrief member={member}/>
- <p>Защита · {dt(member.projectInfo.date)} по Омску<br/>Работа до {dt(member.projectInfo.deadline)}</p>
+ <p>Защита · {dt(member.projectInfo.date)} по Омску · v{member.projectInfo.version}<br/>Работа до {dt(member.projectInfo.deadline)}</p>
  {member.practice&&<p>Практика · {asLocal(member.practice.start)} — {asLocal(member.practice.end)}<br/>{member.practice.mentor} · {member.practice.basis}</p>}
  {!s.centerOnly&&<div className="actions"><button className="primary" onClick={()=>open({name:'upload',project:x})}><FileUp size={16}/>Сдать работу</button><button className="textBtn" onClick={()=>edit(x)}>В портфолио</button></div>}
- <div className="crm inDialog">{works(member)}</div></>:<><p>{entry(x).text||x.result}</p>{!s.centerOnly&&<button className="primary" onClick={()=>edit(x)}>Оформить для портфолио</button>}</>}</Modal>}
+ <div className="crm inDialog">{works(member)}</div>
+ <details className="pane scoreHelp"><summary>Как исправить дату или оценку?</summary>
+ <p>Передайте координатору центра описание расхождения по согласованному с вузом каналу. Для пересмотра оценки приложите пример проверки. Подтверждать перенос защиты не требуется.</p>
+ <label>Данные для обращения<textarea rows={3} readOnly onFocus={e=>e.target.select()} value={['Вуз '+member.uni,member.code,member.term,member.project,'защита v'+member.projectInfo.version+' на '+dt(member.projectInfo.date),member.work.length?'работа v'+last(member.work).v:''].filter(Boolean).join(' · ')}/></label>
+ </details></>:<><p>{entry(x).text||x.result}</p>{!s.centerOnly&&<button className="primary" onClick={()=>edit(x)}>Оформить для портфолио</button>}</>}</Modal>}
  {dialog?.name==='profile'&&<Modal title="О себе" close={close}><form onSubmit={save}>
  <label>Имя или псевдоним<input name="name" defaultValue={profile.name} placeholder={identity} maxLength={90}/></label>
  <label>Чем вы занимаетесь<textarea name="about" rows={4} defaultValue={profile.about} maxLength={600}/></label>

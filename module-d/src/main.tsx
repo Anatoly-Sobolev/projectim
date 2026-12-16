@@ -85,7 +85,7 @@ function App(){
  <main className="wrap" aria-busy={busy} data-page={page} data-role={s.role}>
  {s.shared&&<div className="sharedInfo"><span>Общее пространство · {roles[s.role]}</span><a href="/">Личная демоверсия</a></div>}
  {atHome&&<Entrance inspect={inspect} s={s} enter={login=>s.role===login?navigate('projects'):s.shared?ask(true):change('login',{login,password:accounts[login]})} open={open} calendar={()=>navigate('calendar')} rank={()=>navigate('ranking')}/>}
- {page==='projects'&&s.center&&s.centerOnly&&['student','customer','chair'].includes(s.role)&&<Note>Режим центра · Изменения вносит координатор. {!s.shared&&'Для обмена файлами и работы с кейсами администратор может включить совместную работу в разделе «Пользователи».'}</Note>}
+ {page==='projects'&&s.center&&s.centerOnly&&['student','customer','chair'].includes(s.role)&&<Note>Режим центра · Для исправления данных обратитесь к координатору. {!s.shared&&'Для обмена файлами и работы с кейсами администратор может включить совместную работу в разделе «Пользователи».'}</Note>}
  {page==='projects'&&s.center&&<Center key={s.role+s.login} s={s} change={change} rank={()=>navigate('ranking')}/>}
  {page==='calendar'&&<Calendar s={s} open={open} company={inspect} ranking={()=>navigate('ranking')} create={()=>editor()}/>}
  {page==='ranking'&&<Rating s={s} open={inspect} admin={()=>navigate('work')}/>}

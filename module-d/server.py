@@ -37,7 +37,7 @@ ROLES = ("partner","moderator","admin",*roster.ROLES)
 DEMO = {"partner":"Partner21!", "moderator":"Moderator21!", "admin":"Admin21!",**center.DEMO_NAMES}
 COOKIE = "projectim_session"
 TTL = 7 * 86400
-VERSION = "2.5.0"
+VERSION = "2.5.1"
 
 
 def connect():
