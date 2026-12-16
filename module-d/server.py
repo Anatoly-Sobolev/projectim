@@ -51,6 +51,8 @@ def init_db():
            login TEXT NOT NULL, expires INTEGER NOT NULL, failures INTEGER NOT NULL DEFAULT 0,
            blocked INTEGER NOT NULL DEFAULT 0);
         CREATE INDEX IF NOT EXISTS sessions_space ON sessions(space);
+        CREATE TABLE IF NOT EXISTS rooms (
+            code TEXT PRIMARY KEY, space TEXT UNIQUE NOT NULL REFERENCES spaces(id) ON DELETE CASCADE);
         """)
     finally:
         db.close()
@@ -126,21 +128,28 @@ def password_hash(password,salt):
 
 @contextmanager
 def session(request, write=False):
-    key = digest(request.cookies.get(COOKIE,""))
+    room=request.headers.get("x-projectim-room","")
+    require(not room or re.fullmatch(r"[A-Za-z0-9_-]{24}",room),"Проверьте ссылку на общий календарь",404)
+    key = digest(request.cookies.get(COOKIE+room,"")+room)
     db = connect()
     try:
         db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
         row=db.execute("""SELECT space,login,content,failures,blocked
             FROM sessions JOIN spaces ON space=spaces.id WHERE token=? AND expires>?""",(key,time.time())).fetchone()
+        shared=None
+        if room:
+            shared=db.execute("SELECT id,content FROM rooms JOIN spaces ON id=space WHERE code=?",(room,)).fetchone()
+            require(shared and (not row or row[0]==shared[0]),"Ссылка на общий календарь отключена или устарела",404)
         if row:
             space,login,content,failures,blocked=row
             state=json.loads(content)
         else:
             require(not write,"Сессия истекла. Обновите страницу.",401)
-            state=seed(registry.snapshot["companies"])
-            space,login,failures,blocked=None,"",0,0
+            state=json.loads(shared[1]) if shared else seed(registry.snapshot["companies"])
+            space,login,failures,blocked=shared[0] if shared else None,"",0,0
         role=login if login in DEMO else state["users"].get(login,{}).get("role","guest")
         ctx={"db":db,"key":key,"id":space,"login":login,"role":role,"state":state,
+             "room":room,"hasSession":bool(row),
              "fails":failures,"blocked":blocked,"registry":state.get("registry",registry.snapshot)}
         yield ctx
         db.commit()
@@ -148,16 +157,16 @@ def session(request, write=False):
         db.close()
 
 
-def issue(db, space, login):
+def issue(db, space, login, room=""):
     token=secrets.token_urlsafe(32)
     db.execute("INSERT INTO sessions(token,space,login,expires) VALUES (?,?,?,?)",
-        (digest(token),space,login,int(time.time()+TTL)))
+        (digest(token+room),space,login,int(time.time()+TTL)))
     return token
 
 
 def with_cookie(request, data, token):
     result=JSONResponse(data)
-    result.set_cookie(COOKIE,token,max_age=TTL,httponly=True,samesite="lax",
+    result.set_cookie(COOKIE+request.headers.get("x-projectim-room",""),token,max_age=TTL,httponly=True,samesite="lax",
                       secure=request.url.scheme=="https" or request.headers.get("x-forwarded-proto")=="https")
     return result
 
@@ -168,10 +177,14 @@ def view(ctx):
             role=="moderator" or (role=="partner" and e["author"]==ctx["login"])]
     day=today()
     companies,maxima,since=ranking(source["companies"],state["events"],state["weights"],day)
-    data={"today":day.isoformat(),"since":since,"role":role,"login":ctx["login"],
+    if role!="moderator":
+        events=[{**e,"author":"","reason":""} if role!="partner" or e["author"]!=ctx["login"] else e for e in events]
+    data={"today":day.isoformat(),"since":since,"role":role,"login":ctx["login"],"shared":bool(ctx["room"]),
           "version":state["version"],"release":VERSION,"events":events,"companies":companies,
           "weights":state["weights"],"maxima":maxima,"source":{k:v for k,v in source.items() if k!="companies"}}
     if role=="admin":
+        code=ctx["db"].execute("SELECT code FROM rooms WHERE space=?",(ctx["id"],)).fetchone()
+        data["shareCode"]=code[0] if code else ""
         data["users"]=[{"login":k,"role":v["role"]} for k,v in state["users"].items()]
         data["audit"]=state["audit"]
     return data
@@ -180,11 +193,15 @@ def view(ctx):
 @app.get("/api/state")
 def get_state(request:Request):
     with session(request) as ctx:
-        if ctx["id"]:
+        if ctx["hasSession"]:
             return view(ctx)
         db=ctx["db"]
         db.rollback()
         db.execute("BEGIN IMMEDIATE")
+        if ctx["room"]:
+            require(db.execute("SELECT 1 FROM rooms WHERE code=? AND space=?",(ctx["room"],ctx["id"])).fetchone(),
+                    "Ссылка отключена",404)
+            return with_cookie(request,view(ctx),issue(db,ctx["id"],"",ctx["room"]))
         space=secrets.token_urlsafe(24)
         db.execute("INSERT INTO spaces VALUES(?,?,?)",(space,int(time.time()),json.dumps(ctx["state"],ensure_ascii=False)))
         return with_cookie(request,view(ctx),issue(db,space,""))
@@ -199,7 +216,7 @@ def login(request:Request, body:dict):
         db=ctx["db"]
         require(ctx["blocked"]<=time.time(),"Слишком много попыток. Повторите через минуту.",429)
         valid=not name and not password
-        if name in DEMO:
+        if name in DEMO and not ctx["room"]:
             valid=hmac.compare_digest(password.encode(),DEMO[name].encode())
         elif name in ctx["state"]["users"]:
             user=ctx["state"]["users"][name]
@@ -210,7 +227,7 @@ def login(request:Request, body:dict):
                        (fails%8,int(time.time()+60) if fails>=8 else 0,ctx["key"]))
             return JSONResponse({"detail":"Неверный логин или пароль"},401)
         db.execute("DELETE FROM sessions WHERE token=?",(ctx["key"],))
-        return with_cookie(request,{"ok":True},issue(db,ctx["id"],name))
+        return with_cookie(request,{"ok":True},issue(db,ctx["id"],name,ctx["room"]))
 
 
 def authorized(ctx,role,version):
@@ -325,12 +342,23 @@ def manage(action:str, request:Request, body:dict):
             require(not source["error"],source["error"])
             s.pop("registry",None)
             return save(ctx,"Подключён автоматически обновляемый реестр")
+        if action=="share":
+            require(not ctx["room"],"Изменить ссылку можно только из исходного пространства",403)
+            ctx["db"].execute("DELETE FROM rooms WHERE space=?",(ctx["id"],))
+            if body.get("enable") is True:
+                ctx["db"].execute("INSERT INTO rooms VALUES(?,?)",(secrets.token_urlsafe(18),ctx["id"]))
+                return save(ctx,"Общий календарь доступен по ссылке")
+            return save(ctx,"Ссылка на общий календарь отключена")
         if action=="reset":
+            require(not ctx["room"],"Сброс доступен только в исходном пространстве",403)
             require(body.get("confirm")=="reset","Подтвердите сброс")
+            ctx["db"].execute("DELETE FROM rooms WHERE space=?",(ctx["id"],))
             old=s["version"]
             s.clear()
             s.update(seed(registry.snapshot["companies"]))
             s["version"]=old
+            if ctx["login"] not in DEMO:
+                ctx["db"].execute("UPDATE sessions SET login='' WHERE token=?",(ctx["key"],))
             return save(ctx,"Демонстрационные данные восстановлены")
         raise HTTPException(404,"Неизвестная операция")
 

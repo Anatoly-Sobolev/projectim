@@ -11,7 +11,7 @@ export type Company={name:string;short:string;inn:string;ogrn:string;score:numbe
 export type Item={id:number;title:string;kind:string;start:string;end:string;time:string;audience:string[];description:string;
  organizer:string;inn:string;place:string;status:'pending'|'published'|'rejected';version:number;author:string;reason:string}
 export type Stats={total:number;active:number;outside:number;inactive:number;duplicates:number;invalid:number}
-export type State={events:Item[];companies:Company[];login:string;role:Role;weights:Weights;maxima:Weights;
+export type State={events:Item[];companies:Company[];login:string;role:Role;weights:Weights;maxima:Weights;shared:boolean;shareCode?:string;
  today:string;since:string;version:number;release:string;users?:{role:Role;login:string}[];audit?:{at:string;who:string;what:string}[];
  source:{sha:string;source:string;checked:string;stats:Stats;error?:string}}
 export const toDate=(iso:string)=>new Date(iso+'T12:00:00')

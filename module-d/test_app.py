@@ -156,6 +156,28 @@ class TestPortal(unittest.TestCase):
         self.assertTrue(self.post("event",id=self.state()["events"][-1]["id"],action="approve").is_success)
         self.assertNotEqual(original["companies"],self.state()["companies"])
 
+    def test_shared_calendar(self):
+        self.login("admin")
+        self.assertTrue(self.post("admin/user",login="editor",password="test-1234",role="moderator").is_success)
+        self.assertTrue(self.post("admin/share",enable=True).is_success)
+        code=self.state()["shareCode"]
+        second=TestClient(server.app,headers={"X-Projectim":"1","X-Projectim-Room":code})
+        self.addCleanup(second.close)
+        public=second.get("/api/state").json()
+        self.assertTrue(public["shared"])
+        self.assertNotIn("shareCode",public)
+        self.assertEqual(public["role"],"guest")
+        self.assertEqual(second.post("/api/login",json={"login":"admin","password":server.DEMO["admin"]}).status_code,401)
+        self.assertTrue(second.post("/api/login",json={"login":"editor","password":"test-1234"}).is_success)
+        self.assertEqual(second.get("/api/state").json()["role"],"moderator")
+        event={**public["events"][0],"title":"Встреча в общем календаре"}
+        self.assertTrue(second.post("/api/event",json={"version":public["version"],"event":event}).is_success)
+        self.assertEqual(self.state()["events"][-1]["title"],event["title"])
+        self.assertEqual(self.state()["events"][-1]["author"],"")
+        self.assertTrue(self.post("admin/share",enable=False).is_success)
+        self.assertEqual(second.get("/api/state").status_code,404)
+        self.assertEqual(second.post("/api/event",json={"version":public["version"],"event":event}).status_code,404)
+
 
 if __name__=="__main__":
     unittest.main()

@@ -4,9 +4,10 @@ import {State,Company,Item,metrics,keys,roles,Weights,asLocal,period,norm,Stats}
 import {Modal,Empty,Note} from './ui'
 import {SearchBox} from './calendar'
 
+const room=new URLSearchParams(location.search).get('room')
 export async function api(path:string,body?:object){
  const isForm=body instanceof FormData
- const resp=await fetch('/api/'+path,{method:body?'POST':'GET',headers:{'X-Projectim':'1',...(!isForm&&body?{'Content-Type':'application/json'}:{})},body:isForm?body:body?JSON.stringify(body):undefined})
+ const resp=await fetch('/api/'+path,{method:body?'POST':'GET',headers:{'X-Projectim':'1',...(room?{'X-Projectim-Room':room}:{}),...(!isForm&&body?{'Content-Type':'application/json'}:{})},body:isForm?body:body?JSON.stringify(body):undefined})
  const data=await resp.json().catch(()=>({detail:'Сервер не ответил. Обновите страницу.'}))
  if(!resp.ok)throw Error(typeof data.detail==='string'?data.detail:'Проверьте заполнение полей')
  return data
@@ -119,6 +120,17 @@ export function Inbox({s,change,edit}:{edit:(e?:Item)=>void}&Context){
  </>
 }
 
+function Share({s,change}:Context){
+ const [status,feedback]=useState('')
+ const link=location.origin+'/?room='+s.shareCode
+ return <><h2>Общий календарь</h2>
+ <p>Откройте ссылку на другом устройстве. Гости видят публикации и рейтинг. Для работы по ролям создайте учётные записи ниже. Быстрый вход по общей ссылке отключён.</p>
+ {s.shareCode?<><label>Ссылка для просмотра<input readOnly value={link} onFocus={e=>e.target.select()}/></label>
+ <div className="actions"><button className="secondary" onClick={async()=>{try{await navigator.clipboard.writeText(link);feedback('Скопировано')}catch{feedback('Выделите ссылку и скопируйте вручную')}}}>Копировать ссылку</button>
+ <button className="textBtn" onClick={()=>{feedback('');change('admin/share',{enable:false})}}>Отключить ссылку</button></div>
+ <small role="status">{status}</small></>:<button className="secondary" onClick={()=>change('admin/share',{enable:true})}>Создать ссылку</button>}<hr/></>
+}
+
 export function Admin({s,change}:Context){
  const [tab,go]=useState(0),[weights,set]=useState<Weights>(s.weights),[reset,ask]=useState(false)
  const sum=keys.reduce((a,k)=>a+weights[k],0)
@@ -137,13 +149,13 @@ export function Admin({s,change}:Context){
  {tab===1&&<><h2>Федеральный реестр</h2><p>{s.source.source}</p><p className="small muted">Проверка источника каждые 60 секунд. Выборка по префиксу ИНН 55 и статусу «Действует». Загруженный вручную срез заменяет её до возврата к автообновлению.</p>
  <Summary stats={s.source.stats}/><p className="small hash">SHA-256 · {s.source.sha}</p>
  <button className="secondary" onClick={()=>change('admin/refresh',{})}><RefreshCw size={17}/>Обновить из источника</button><hr/><h3>Другой снимок реестра</h3><Upload s={s} change={change} registry/></>}
- {tab===2&&<><h2>Регистрация пользователя</h2><p className="muted small">Используйте только учебные данные. Новый вход доступен в этом браузере после выхода из текущей роли.</p>
+ {tab===2&&<>{!s.shared&&<Share s={s} change={change}/>}<h2>Регистрация пользователя</h2><p className="muted small">Используйте только учебные данные. Вход доступен здесь и по общей ссылке этого календаря.</p>
  <form onSubmit={user}><label>Логин<input required name="login" autoComplete="off" minLength={3} maxLength={32}/></label><label>Пароль<input required minLength={8} maxLength={128} type="password" autoComplete="new-password" name="password" placeholder="От 8 символов"/></label>
  <label>Роль<select name="role">{(['partner','moderator','admin'] as const).map(k=><option key={k} value={k}>{roles[k]}</option>)}</select></label>
  <button className="primary"><UserRoundPlus size={17}/>Создать пользователя</button></form>
  {s.users?.map(u=><div key={u.login} className="rowLink"><b>{u.login}</b><span>{roles[u.role]}</span></div>)}</>}
  {tab===3&&<><h2>Последние действия</h2>{s.audit?.map((e,i)=><p key={i}><small>{e.at} · {e.who}</small><br/>{e.what}</p>)}{!s.audit?.length&&<p>Изменений ещё не было.</p>}
- <hr/><button className="secondary" onClick={()=>ask(true)}>Восстановить демоданные</button></>}
+ {!s.shared&&<><hr/><button className="secondary" onClick={()=>ask(true)}>Восстановить демоданные</button></>}</>}
  </div>
  {reset&&<Modal title="Вернуть исходный пример?" close={()=>ask(false)}><p>Пользователи, новые события, настройки и журнал этого пространства будут удалены.</p><button className="primary" onClick={()=>change('admin/reset',{confirm:'reset'},()=>location.reload())}>Восстановить демоданные</button></Modal>}
  </>

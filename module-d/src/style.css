@@ -24,6 +24,7 @@ small,.small{font-size:13px;line-height:1.5}
 small,.muted,.caption{color:var(--muted);font-weight:400}
 hr{border:0;border-top:1px solid var(--rule);margin:24px 0}
 .wrap{width:min(1160px,92%);margin:0 auto}
+.sharedInfo{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;margin-bottom:16px;background:var(--tint);border-radius:12px;font-size:13px;font-weight:550}
 .site{background:white;border-bottom:1px solid var(--rule)}
 .site .wrap,nav,.login,.brand,.loginGroup,.place,nav button,.actions,.apart,.bar,.chips,.chips button,.heroActions,.tags,.top,.facts>div,.verified,.leaders h3,footer,.metric{display:flex;align-items:center;gap:10px}
 .site .wrap{min-height:76px;justify-content:space-between;gap:4%}

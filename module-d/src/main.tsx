@@ -14,9 +14,10 @@ function Login({s,enter}:{s:State;enter:(login:string,password:string)=>void}){
  function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();const d=new FormData(e.currentTarget);enter(String(d.get('login')),String(d.get('password')))}
  return <>
  {s.login&&<button className="secondary full" onClick={()=>enter('','')}><LogOut size={17}/>Выйти из аккаунта {s.login}</button>}
- <p>Выберите роль для проверки. При смене роли данные в этом браузере сохраняются.</p>
+ {!s.shared&&<><p>Выберите роль для проверки. При смене роли данные в этом браузере сохраняются.</p>
  {users.map(([login,pwd])=><button className="rowLink roleBtn" key={login} onClick={()=>enter(login,pwd)}><span>{roles[login]}<small>{{partner:'Загрузить план из CSV',moderator:'Добавить событие или проверить заявку',admin:'Настроить рейтинг, реестр и доступ'}[login]}</small></span><ChevronRight/></button>)}
- <details><summary>Войти по логину и паролю</summary><form onSubmit={submit}><label>Логин<input required name="login" autoComplete="username"/></label><label>Пароль<input required name="password" type="password" autoComplete="current-password"/></label><button className="primary full">Войти в аккаунт</button></form></details>
+ </>}
+ <details open={s.shared}><summary>Войти по логину и паролю</summary><form onSubmit={submit}><label>Логин<input required name="login" autoComplete="username"/></label><label>Пароль<input required name="password" type="password" autoComplete="current-password"/></label><button className="primary full">Войти в аккаунт</button></form></details>
  <Note>Учебная среда. Новых пользователей регистрирует администратор. Не вводите личные данные и настоящие пароли.</Note></>
 }
 
@@ -41,7 +42,7 @@ function App(){
   }catch(err){warn((err as Error).message)}finally{wait(false)}
  }
  const alerts=error?<Modal title="Не удалось выполнить действие" close={()=>warn('')}><p role="alert">{error}</p><button className="primary full" onClick={()=>{warn('');if(!s||error.includes('Обновите'))location.reload()}}>{!s||error.includes('Обновите')?'Обновить страницу':'Понятно'}</button></Modal>:null
- if(!s)return <main aria-live="polite"><div className="empty">Открываем календарь…</div>{alerts}</main>
+ if(!s)return <main aria-live="polite"><div className="empty">{error?<><p>{error}</p><a href="/">Открыть личную демоверсию</a></>:'Открываем календарь…'}</div></main>
  const workName={partner:'Импорт',moderator:'Модерация',admin:'Управление',guest:''}[s.role]
  const WorkIcon=s.role==='partner'?FileSpreadsheet:s.role==='moderator'?ShieldCheck:Settings2
  const pending=s.events.filter(e=>e.status==='pending').length
@@ -57,6 +58,7 @@ function App(){
  <div className="loginGroup"><span className="place"><MapPin size={16}/>Омск</span><button className="login" onClick={()=>ask(true)}>{s.login?<UserRound/>:<LogIn/>}{s.login?roles[s.role]:'Войти'}</button></div>
  </div></header>
  <main className="wrap" aria-busy={busy}>
+ {s.shared&&<div className="sharedInfo"><span>Общий календарь · {roles[s.role]}</span><a href="/">Личная демоверсия</a></div>}
  {page==='calendar'&&<Calendar s={s} open={open} company={inspect} ranking={()=>navigate('ranking')} create={()=>editor()}/>}
  {page==='ranking'&&<Rating s={s} open={inspect} admin={()=>navigate('work')}/>}
  {page==='work'&&(s.role==='admin'?<Admin s={s} change={change}/>:<Inbox s={s} change={change} edit={editor}/>)}
