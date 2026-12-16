@@ -1,5 +1,6 @@
 import {useState,type FormEvent,type ReactNode} from 'react'
 import {Award,ArrowRight,Plus,ChevronRight,GraduationCap,Check,Printer,FolderOpen,CalendarDays,PenLine,FileUp,Bookmark,BookmarkCheck,CalendarCheck2} from 'lucide-react'
+import {StudentCover,ProjectBrief,Placements} from './campus'
 import {Modal,Empty} from './ui'
 import {type Member,type Certificate,dt,last} from './center-model'
 import {dateText,asLocal} from './model'
@@ -12,13 +13,13 @@ export function Student({s,change,works}:{works:(m:Member)=>ReactNode}&Props){
  const [tab,set]=useState('projects'),[dialog,open]=useState<Dialog>(),[group,pick]=useState('')
  const m=p.members[0],close=()=>open(undefined),groups=Array.from(new Set(p.members.map(x=>x.group)))
  const projects:ProjectLine[]=[
-  ...p.members.map(x=>({key:x.uid,code:x.project,title:x.projectInfo.title,role:x.role,semester:x.term,group:x.group,
+  ...[...p.members].sort((a,b)=>Number(!!last(a.work))-Number(!!last(b.work))).map(x=>({key:x.uid,code:x.project,title:x.projectInfo.title,role:x.role,semester:x.term,group:x.group,
    result:last(x.work)?.proof||x.projectInfo.goal,current:x})),
   ...p.archives.map(a=>({key:'archive:'+a.term+':'+a.project,code:a.project,title:a.title,role:a.role,semester:a.term,group:a.group,result:a.project==='У00'?'Проверка сценариев учебного сервиса и описание найденных ошибок.':a.title}))]
  const entry=(x:ProjectLine)=>profile.entries[x.key]??{included:!x.current,text:x.result}
  const included=projects.filter(x=>entry(x).included),selected=certs.filter(c=>c.included)
  const x=dialog?.project,member=x?.current,cert=dialog?.cert
- const identity=profile.name||('Студент '+(m?.code||''))
+ const identity=profile.name||(m?.uni==='2'&&m.code==='С04'?'Анна Смирнова':'Студент '+(m?.code||''))
  const notice=p.exchange.filter(d=>d.sender!=='student'&&!d.received).length
  const jump=(t:string)=>{set(t);close();window.scrollTo(0,0)}
  const edit=(x:ProjectLine)=>open({name:'entry',project:x})
@@ -31,11 +32,9 @@ export function Student({s,change,works}:{works:(m:Member)=>ReactNode}&Props){
  if(!m)return <Empty>Сейчас у вас нет назначенных проектов. Обратитесь к координатору.</Empty>
  
  return <div className="crm studentDesk">
- <section className="deskHead"><div><div className="deskId"><GraduationCap size={18}/>{identity} · Вуз {m.uni} · Группа {m.group}</div>
- <h1>{({projects:'Мои проекты',portfolio:'Моё портфолио',certs:'Сертификаты',cases:'Найти проект',docs:'Мои документы'} as Record<string,string>)[tab]}</h1>
- <p>{{projects:'Следите за сроками, отправляйте работы и выбирайте, что показать в портфолио.',portfolio:'Соберите лучшие работы и сохраните портфолио для работодателя.',certs:'Храните подтверждения своих навыков и включайте их в портфолио.',cases:'Посмотрите, какие задачи компании готовы доверить студентам.',docs:'Обменивайтесь отчётами и направлениями на практику с кафедрой.'}[tab]}</p></div></section>
+ <StudentCover s={s} profileEdit={()=>open({name:'profile'})}/>
  <Tabs value={tab} onChange={jump} tabs={[[ "projects","Проекты",projects.length],['portfolio','Портфолио'],['certs','Сертификаты',certs.length],['cases','Кейсы'],['docs','Документы',notice||undefined]]}/>
- {tab==='projects'&&<div className="twoDesk"><div className="crmStack">
+ {tab==='projects'&&<><Placements s={s} change={change}/><div className="twoDesk"><div className="crmStack">
  {projects.map(x=>{
   const work=x.current&&last(x.current.work),review=work&&last(work.reviews),grade=work&&last(work.grades)
   const saved=entry(x).included
@@ -43,13 +42,13 @@ export function Student({s,change,works}:{works:(m:Member)=>ReactNode}&Props){
    <div className="apart"><span className="inline small"><FolderOpen size={17}/>{x.code} · {x.semester} · Группа {x.group}</span><span className="badge">{x.current?'Текущий семестр':'Завершён'}</span></div>
    <button className="projectTitle" onClick={()=>open({name:'project',project:x})}>{x.title}<ChevronRight size={20}/></button>
    <div className="tags"><b>{x.role}</b>{review&&<span>{review.score} из 100</span>}{grade&&grade.review===review?.v&&<span className="inline"><Check size={16}/>{grade.decision}</span>}{work&&!review&&<span>На проверке</span>}</div>
-   <p>{x.current?.projectInfo.goal||x.result}</p>
+   {x.current?<ProjectBrief member={x.current} compact/>:<p>{x.result}</p>}
    {x.current&&<small>Защита · {dt(x.current.projectInfo.date)} по Омску</small>}
-   <div className="actions"><button className={x.current?'primary':'secondary'} onClick={()=>open({name:'project',project:x})}>{x.current?'Открыть проект':'Подробнее'}</button>
+   <div className="actions"><button className={x.current?'primary':'secondary'} onClick={()=>open({name:'project',project:x})}>{x.current?'Проект и ТЗ':'Подробнее'}</button>
    <button className="textBtn" onClick={()=>edit(x)}>{saved?<BookmarkCheck size={17}/>:<Bookmark size={17}/>}{saved?'В портфолио':'Добавить в портфолио'}</button></div>
   </section>
  })}</div>
- <div className="crmStack"><section className="pane box deadlines"><h2>Ближайшие сроки</h2>
+ <div className="crmStack"><section className="pane box deadlines"><h2>Мои сроки</h2>
  {p.members.flatMap(a=>[
  {label:'Сдать работу · '+a.project,when:a.projectInfo.deadline,submission:true,a},
  {label:'Защита · '+a.project,when:a.projectInfo.date,submission:false,a}]).sort((a,b)=>a.when.localeCompare(b.when)).map(row=>
@@ -58,7 +57,7 @@ export function Student({s,change,works}:{works:(m:Member)=>ReactNode}&Props){
  {m.practice&&<div className="rowLink"><CalendarCheck2/><span>Практика<small>{asLocal(m.practice.start)} — {asLocal(m.practice.end)}</small></span></div>}
  </section><section className="pane box"><div className="apart"><h3>Моё портфолио</h3><Award/></div><p>Проектов выбрано — {included.length}. Сертификатов — {selected.length}.</p>
  <button className="textBtn" onClick={()=>jump('portfolio')}>Собрать портфолио <ArrowRight size={17}/></button></section>
- <button className="rowLink findCase" onClick={()=>jump('cases')}>Найти новый кейс <ChevronRight size={16}/></button></div></div>}
+ <details className="pane scoreHelp"><summary>Как растёт рейтинг</summary><p>За каждую зачтённую работу начисляется её оценка из 100. В кейсе компании также нужна приёмка результата. Оценка новой версии заменяет предыдущую. Архив без оценок и загруженные файлы не дают баллов.</p></details><button className="rowLink findCase" onClick={()=>jump('cases')}>Найти новый кейс <ChevronRight size={16}/></button></div></div></>}
  {tab==='cases'&&<CaseList s={s} change={change}/>}
  {tab==='docs'&&<>{groups.length>1&&<div className="groupPick">{groups.map(k=><button key={k} className={'secondary '+((group||m.group)===k?'chosen':'')} onClick={()=>pick(k)}>Группа {k}</button>)}</div>}<Documents key={group} group={group||m.group} s={s} change={change}/></>}
  {tab==='portfolio'&&<div className="twoDesk portfolioDesk"><section className="pane box printTarget dossier">
@@ -78,13 +77,13 @@ export function Student({s,change,works}:{works:(m:Member)=>ReactNode}&Props){
  <button className="primary full" disabled={!selected.length&&!included.length} onClick={()=>window.print()}><Printer size={16}/>Печать или сохранение в PDF</button></section></div></div>}
  {tab==='certs'&&<><div className="apart certHead"><h2>Мои сертификаты</h2><button className="primary" onClick={()=>open({name:'add'})}><Plus size={18}/>Добавить сертификат</button></div>
  <div className="caseList">{certs.map(c=><section className="pane box certificate" key={c.id}>
- <div className="apart"><Award size={32}/><small>{c.sample?'Учебный образец':'Загружен студентом'}</small></div><h3>{c.title}</h3>
+ <div className="apart"><Award size={32}/><small>{c.auto?'За зачтённый проект':c.sample?'Учебный образец':'Загружен студентом'}</small></div><h3>{c.title}</h3>
  <p>{c.issuer} · {asLocal(c.date)}</p>
  {c.file?<FileLink file={c.file}/>:<button className="textBtn" onClick={()=>open({name:'certificate',cert:c})}>Открыть сертификат <ChevronRight size={16}/></button>}
- <label className="check"><input type="checkbox" checked={c.included} onChange={()=>change('participation/entry',{key:'cert:'+c.id,included:!c.included})}/>Показывать в портфолио</label></section>)}</div>
+ <label className="check"><input type="checkbox" checked={c.included} onChange={()=>change(c.auto?'participation/award':'participation/entry',{id:c.id,key:'cert:'+c.id,included:!c.included})}/>Показывать в портфолио</label></section>)}</div>
  {!certs.length&&<Empty>Прикрепите PDF первого сертификата.</Empty>}</>}
  {dialog?.name==='project'&&x&&<Modal title={x.title} close={close}><div className="tags"><span className="badge">{x.role}</span>{x.semester} · {x.code}</div>
- {member?<><p>{member.projectInfo.customer} · {member.projectInfo.goal}</p>
+ {member?<><ProjectBrief member={member}/>
  <p>Защита · {dt(member.projectInfo.date)} по Омску<br/>Работа до {dt(member.projectInfo.deadline)}</p>
  {member.practice&&<p>Практика · {asLocal(member.practice.start)} — {asLocal(member.practice.end)}<br/>{member.practice.mentor} · {member.practice.basis}</p>}
  <div className="actions"><button className="primary" onClick={()=>open({name:'upload',project:x})}><FileUp size={16}/>Сдать работу</button><button className="textBtn" onClick={()=>edit(x)}>В портфолио</button></div>
@@ -101,11 +100,12 @@ export function Student({s,change,works}:{works:(m:Member)=>ReactNode}&Props){
  {dialog?.name==='upload'&&member&&<Modal title="Сдать работу" close={close}><FileForm s={s} change={change} kind="submission" fields={{uid:member.uid}} close={close} submit="На проверку">
  <strong>{member.projectInfo.title}</strong>
  <label>Название работы<input name="title" required maxLength={140}/></label><label>Что сделано<textarea required name="proof" maxLength={500} rows={3}/></label>
+ {member.projectInfo.order&&<label className="check"><input type="checkbox" name="share"/>Передать результат и файл компании на приёмку. Не указывайте личные данные.</label>}
  {!!member.work.length&&<p className="small">Новая версия потребует нового отзыва и решения преподавателя. Предыдущая сохранится в истории.</p>}</FileForm></Modal>}
  {dialog?.name==='add'&&<Modal title="Новый сертификат" close={close}><FileForm s={s} change={change} kind="certificate" close={close} submit="Добавить">
  <label>Название<input name="title" required maxLength={140}/></label><label>Кто выдал<input name="issuer" required maxLength={130}/></label><label>Дата выдачи<input type="date" name="date" required max={s.today}/></label>
  </FileForm></Modal>}
  {cert&&<Modal title="Сертификат" close={close}><div className="printTarget diploma"><Award size={48}/><div>Учебный образец · {cert.id}</div><h2>{cert.title}</h2>
- <p>Студент {m.code} · Вуз {m.uni}</p><p>{cert.issuer}<br/>{dateText(cert.date,true)}</p></div><button className="primary full" onClick={()=>window.print()}><Printer size={17}/>Печать или сохранение в PDF</button></Modal>}
+ <p>{identity} · {m.code}</p><p>{cert.issuer}<br/>{dateText(cert.date,true)}</p></div><button className="primary full" onClick={()=>window.print()}><Printer size={17}/>Печать или сохранение в PDF</button></Modal>}
  </div>
 }

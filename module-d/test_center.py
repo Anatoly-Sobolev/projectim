@@ -74,6 +74,44 @@ class CenterTest(TestCase):
         self.login()
         self.assertNotIn("center",self.state())
 
+    def test_from_case_to_university(self):
+        self.login("student")
+        old=self.center()["portfolio"]["rating"]
+        self.action("participation/apply",id=2,note="Макет маршрута")
+        self.login("customer")
+        self.action("participation/invite",id=2,student="2:С04",accept=True)
+        self.login("coord")
+        self.action("participation/enrol",id=2,student="2:С04",group="А",role="Аналитик",tutor="Куратор",contact="office@example.org",brief="Прототип карты",deadline="2027-05-14T09:00",defense="2027-05-16T13:00")
+        self.login("student")
+        m=self.center()["members"][-1]
+        self.assertEqual(m["projectInfo"]["brief"],"Прототип карты")
+        payload=dict(uid=m["uid"],title="Карта",proof="Проверены маршруты",version=self.state()["version"],share=True)
+        r=self.c.post("/api/material/submission",data={"payload":json.dumps(payload)})
+        self.assertEqual(r.status_code,200,r.text)
+        self.login("customer")
+        def points():
+            return next(c for c in self.state()["companies"] if c["inn"]=="5501246942")["score"]
+        before=points()
+        self.action("participation/acceptance",project=m["project"],revision=1,approve=True,reason="Работает")
+        self.assertAlmostEqual(points(),before+15)
+        self.action("participation/offer",project=m["project"],student="2:С04",terms="Два месяца")
+        self.login("chair")
+        self.action("participation/evaluate",uid=m["uid"],revision=1,score=95,decision="Зачёт",comment="Успешная защита")
+        self.login("student")
+        self.assertEqual(self.center()["portfolio"]["rating"],old+95)
+        self.assertEqual(self.center()["portfolio"]["certificates"][0]["id"],"case:"+m["uid"])
+        placement=self.center()["internships"][0]
+        self.action("participation/intern",id=placement["id"],yes=True)
+        self.login("coord")
+        self.action("participation/intern",id=placement["id"],basis="Договор 2")
+        self.assertAlmostEqual(points(),before+35)
+        self.login("university")
+        c=self.center()
+        self.assertTrue(c["university"]["rows"][-1]["complete"])
+        self.assertNotIn("members",c)
+        self.assertNotIn("reviews",c)
+        self.assertEqual(self.c.get("/api/bundle/А").status_code,403)
+
     def test_company_case(self):
         self.login("customer")
         inn=self.center()["inn"]

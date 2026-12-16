@@ -12,7 +12,7 @@ FIELDS = ["Вуз","Студент","Группа","Семестр","Проек�
 MATRIX = [(4,1,2,0),(5,0,1,0),(4,1,0,0),(0,2,1,1),(3,0,0,0),(2,1,0,0),
           (2,0,1,0),(2,0,1,0),(2,0,0,0),(2,0,0,0),(1,0,0,0)]
 GROUPS="АБВГ"
-ROLES=("coord","student","chair","customer")
+ROLES=("coord","student","chair","customer","university")
 SAMPLE=ROOT/"examples/roster.csv"
 
 

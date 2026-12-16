@@ -8,14 +8,16 @@ import type {Material} from './center-model'
 import {CenterForm,RosterImport} from './center-forms'
 import {last,desc,dt,type Group,type CenterData,type Project,type Member,type Doc,type Section,type FormName,type FormInfo} from './center-model'
 import './center.css'
+import {Campus,Gallery,Stats,CompanyDecision,ReviewQueue,Placements} from './campus'
 import {Student} from './student'
 import {Documents,CaseList,Tabs} from './connections'
 
-type SelectRole='coord'|'student'|'chair'|'customer'
+type SelectRole='university'|'coord'|'student'|'chair'|'customer'
 const roleCards=[
- ['student','Студент','Найти кейс, сдать работу и собрать портфолио с сертификатами',GraduationCap],
+ ['student','Студент','Проекты, кураторы, сертификаты и портфолио',GraduationCap],
  ['chair','Кафедра','Отправить документы, проверить группу и скачать ведомость',Landmark],
- ['customer','Компания','Предложить кейс, пригласить студентов и получить баллы',BriefcaseBusiness]
+ ['customer','Компания','Кейсы, приёмка работ и предложения стажировок',BriefcaseBusiness],
+ ['university','Университет','Кафедры, компании и ход практики по группам',BookOpen]
 ] as const
 const sections=[['home','Обзор',FolderOpen],['cases','Кейсы',BriefcaseBusiness],['groups','Организации',Landmark],['import','Импорт',FileText],['project','Проекты',BriefcaseBusiness],['people','Студенты',Users],['documents','Документы',FileText],['sheet','Ведомости',ClipboardCheck],['stats','Аналитика',ChartNoAxesColumn]] as const
 type Prompt=(name:FormName,more?:Partial<FormInfo>)=>void
@@ -26,12 +28,14 @@ export function Entrance({s,enter,open,calendar,rank}:{s:State;enter:(role:Selec
  return <div className="crm startPage">
  <section className="cityCover"><div>
  <h1>Проекты и практика<br/>в Омске</h1>
- <p>Компании предлагают задачи, студенты решают их в командах, а кафедры следят за практикой и получают результаты.</p>
+ <p>От задачи омской компании до первой записи в портфолио. Здесь студенты находят проекты, а вузы ведут практику.</p>
+ <button className="lightAction" onClick={()=>document.getElementById('tour')?.scrollIntoView({behavior:'smooth'})}><BookOpen size={17}/>Как работает центр</button>
  </div></section>
  <div className="chooseHead apart"><h2>{s.shared?'Вход в центр':'Выберите кабинет'}</h2>
  <button className="textBtn" onClick={()=>enter('coord')}>Кабинет координатора <ArrowUpRight size={17}/></button></div>
  <div className="entryList">{roleCards.map(([role,name,hint,Icon])=>
- <button key={role} className={'door '+role} onClick={()=>enter(role)}><span className="doorTop"><span className="pict"><Icon size={28}/></span><ArrowUpRight size={21}/></span><strong>{name}</strong><span>{hint}</span></button>)}</div>
+ <button key={role} className={'door '+role} onClick={()=>enter(role)}><span className="doorSky"><img alt="" src={'/web/'+({student:'library',chair:'omgu',customer:'avenue',university:'omgtu'}[role])+'.svg'}/></span><span className="doorTop"><span className="pict"><Icon size={28}/></span><ArrowUpRight size={21}/></span><strong>{name}</strong><span>{hint}</span></button>)}</div>
+ <div id="tour"><Gallery s={s} enter={enter}/></div>
  <div className="regionGrid">
  <section><div className="apart"><h2>Ближайшие события</h2><button className="textBtn" onClick={calendar}>Календарь <ArrowRight size={16}/></button></div>
  {[near,defense].filter((e,i,a):e is Item=>!!e&&a.indexOf(e)===i).map(e=><button className="rowLink localEvent" key={e.id} onClick={()=>open(e)}><time>{e.start.slice(8)}<small>{dateText(e.start).split(' ')[1].slice(0,3)}</small></time><span>{e.title}<small>{dateText(e.start,true)} · {e.time||'Весь день'} · {e.place}</small></span><ChevronRight size={17}/></button>)}</section>
@@ -176,10 +180,12 @@ function Metrics({p,g,prompt}:{p:CenterData;g:Group;prompt:Prompt}){
 function CompanyDesk({s,change,rank}:{s:State;change:Change;rank:()=>void}){
  const p=s.center!,co=s.companies.find(c=>c.inn===p.inn),[tab,set]=useState('cases')
  return <div className="crm"><section className="deskHead partnerDesk"><div><div className="deskId"><Building2 size={17}/>Кабинет компании</div><h1>{co?.short||p.orders[0]?.customer||'Моя компания'}</h1>
- <p>Предложите задачу и пригласите студентов в команду. Каждый одобренный кейс приносит {s.caseValue} баллов.</p></div></section>
- {co&&<button className="standings" onClick={rank}><span>Место в рейтинге <b>№ {co.rank}</b></span><span>Принято кейсов <b>{co.caseCount}</b></span><span>За кейсы <b>+{co.casePoints}</b></span><span>Всего баллов <b>{co.score.toFixed(2)}</b></span><ArrowUpRight size={19}/></button>}
+ <p>Предложите задачу и пригласите студентов в команду. Приёмка результата и подтверждённая стажировка добавляют баллы к рейтингу.</p></div></section>
+ {co&&<button className="standings" onClick={rank}><span>Место в рейтинге <b>№ {co.rank}</b></span><span>Принято кейсов <b>{co.caseCount}</b></span><span>Завершено <b>{co.closed}</b></span><span>Стажировки <b>{co.interns}</b></span><span>Бонусы <b>+{co.casePoints+co.extra}</b></span><span>Всего баллов <b>{co.score.toFixed(2)}</b></span><ArrowUpRight size={19}/></button>}
+ {tab==='cases'&&p.orders.some(o=>last(o.deliveries)?.result==='На проверке')&&<button className="primary full" onClick={()=>set('orders')}>Проверить новую поставку <ChevronRight size={17}/></button>}
  <Tabs value={tab} onChange={set} tabs={[['cases','Мои кейсы',p.cases?.length],['orders','Проекты и приёмка',p.orders.length]]}/>
- {tab==='cases'?<CaseList s={s} change={change}/>:p.orders.length?p.orders.map(o=><div key={o.code}><section className="pane box cover"><h2>{o.code} · {o.title}</h2><p>{o.goal}</p><small>Решение и основание передайте координатору центра.</small></section><Deliveries project={o}/></div>):<Empty>После назначения проекта здесь появятся поставки команды.</Empty>}
+ <Placements s={s} change={change}/>
+ {tab==='cases'?<CaseList s={s} change={change}/>:p.orders.length?p.orders.slice().reverse().map(o=><div key={o.code}><section className="pane box cover"><h2>{o.code} · {o.title}</h2><p>{o.goal}</p></section><CompanyDecision o={o} s={s} change={change}/><Deliveries project={o}/></div>):<Empty>После назначения проекта здесь появятся поставки команды.</Empty>}
  </div>
 }
 
@@ -190,6 +196,7 @@ function Department({s,base,g,pick}:{s:State;base:Base;g:Group;pick:ReactNode}){
  return <div className="crm">
  <section className="deskHead"><div><div className="deskId"><Landmark size={17}/>Вуз {g.uni} · Группа {g.code}</div>
  <h1>Кафедра {g.dept}</h1><p>Обменивайтесь документами со студентами и координатором. После проверки результатов скачайте ведомость группы.</p></div></section>
+ <Stats items={[[ "Студенты",new Set(sh.rows.map(r=>r.code)).size],['Готово строк',sh.ready+' / '+sh.total],['Новые файлы',unread.length],['Срок ведомости',rule?asLocal(rule.due.slice(0,10)):'—']]}/>
  {Object.keys(p.groups).length>1&&pick}
  <Tabs value={tab} onChange={select} tabs={[[ "docs","Документы",unread.length||undefined],['sheet','Ведомость',docs.length||undefined],['people','Студенты',sh.total]]}/>
  {tab==='docs'?<div className="twoDesk"><Documents key={g.code} s={s} change={base.change} group={g.code}/>
@@ -198,7 +205,7 @@ function Department({s,base,g,pick}:{s:State;base:Base;g:Group;pick:ReactNode}){
  <small>{rule?rule.form+' · срок '+dt(rule.due):'Ожидает согласования правил'}</small>
  <p>{docs.length?'Выпущено комплектов — '+docs.length:'Координатор выпустит ведомость, когда будут готовы все решения.'}</p>
  <button className="secondary full" onClick={()=>select('sheet')}>{docs.length?'Открыть и скачать':'Посмотреть готовность'} <ArrowRight size={16}/></button></section></div>:
- <div className={tab==='sheet'?'issuedView':'studentsView'}><SheetView key={g.code} {...base} g={g} person={()=>{}} readOnly/></div>}
+ tab==='people'?<ReviewQueue key={g.code} s={s} change={base.change} g={g}/>:<div className="issuedView"><SheetView key={g.code} {...base} g={g} person={()=>{}} readOnly/></div>}
  </div>
 }
 
@@ -215,21 +222,22 @@ export function Center({s,change,rank}:{s:State;change:Change;rank:()=>void}){
  const person=(code:string)=>{select(code);jump('people')}
  const passport=(code:string)=>{project(code);jump('project')}
  const pick=<GroupSelect groups={groups} value={g?.code} set={group}/>
+ if(s.role==='university')return <Campus s={s}/>
  if(s.role==='student')return <Student s={s} change={change} works={m=><Works m={m}/>}/>
  if(s.role==='customer')return <CompanyDesk s={s} change={change} rank={rank}/>
  if(!g)return <Empty>Для этого назначения нет доступных групп.</Empty>
  if(s.role==='chair')return <Department s={s} base={base} g={g} pick={pick}/>
- const pending=p.cases?.filter(c=>c.status==='pending').length||0
+ const pending=(p.cases?.filter(c=>c.status==='pending'||c.replies.some(r=>r.status==='invited')).length||0)+(p.internships?.filter(x=>x.status==='accepted').length||0)
  const inbox=p.exchange.filter(d=>d.sender==='chair'&&!d.received)
  const a=p.sheets[g.code],plan=obj&&last(obj.schedule)
  const found=p.members.filter(x=>norm([x.code,x.uni,x.group,x.role,x.project].join(' ')).includes(norm(q)))
  return <div className="crm"><div className="crmHeader"><h1>Проектный центр</h1><span>Учебная среда · {s.login} · Омск</span></div>
  <div className="sectionBar">{sections.filter(([k])=>p.full||k!=='cases').map(([key,title,Icon])=><button key={key} className={section===key?'current':''} onClick={()=>jump(key)}><Icon size={16}/>{title}{key==='cases'&&pending>0&&<b>{pending}</b>}{key==='documents'&&inbox.length>0&&<b>{inbox.length}</b>}</button>)}</div>
- {section==='cases'&&<CaseList s={s} change={change}/>}
+ {section==='cases'&&<><Placements s={s} change={change}/><CaseList s={s} change={change}/></>}
  {section==='documents'&&<>{pick}<Documents key={g.code} s={s} change={change} group={g.code}/></>}
  {section==='home'&&<>
  {(pending>0||inbox.length>0)&&<div className="actions attention">
- {pending>0&&<button className="secondary" onClick={()=>jump('cases')}>Проверить кейсы · {pending}<ChevronRight size={16}/></button>}
+ {pending>0&&<button className="secondary" onClick={()=>jump('cases')}>Кейсы и приглашения · {pending}<ChevronRight size={16}/></button>}
  {inbox.length>0&&<button className="secondary" onClick={()=>{group(inbox[0].group);jump('documents')}}>Входящие документы · {inbox.length}<ChevronRight size={16}/></button>}</div>}
  {obj&&plan&&<section className="hero gateway console"><div><span className="brow">{obj.code} · {obj.term} · Защита v{plan.v}</span>
  <h1>{obj.title}</h1><p><Period value={plan.at}/> по Омску</p>

@@ -6,8 +6,8 @@ from registry import OMSK
 import records as rec
 from roster import allowed_groups, GROUPS, ingest, SAMPLE, field, must, stamp, ROLES
 
-DEMO_SCOPES={"coord":"all","student":"2:С04","chair":"1","customer":"П01","restricted":"2","other":"other"}
-DEMO_NAMES={"coord":"Coord21!","student":"Student21!","chair":"Chair21!","customer":"Customer21!",
+DEMO_SCOPES={"university":"2","coord":"all","student":"2:С04","chair":"1","customer":"П01","restricted":"2","other":"other"}
+DEMO_NAMES={"university":"Uni21Demo!","coord":"Coord21!","student":"Student21!","chair":"Chair21!","customer":"Customer21!",
             "restricted":"Restricted21!","other":"Other21!"}
 NAMES=["Сервис импорта","Карта практик","Расписание лабораторий","Библиотека данных","Онлайн-приёмная",
        "Гид по кампусу","Анализ вакансий","Запись на консультацию","ИТ-профориентация","Архив проектов","Трекер заявок"]
@@ -116,6 +116,8 @@ def present(ctx):
 
 
 def validate_scope(p,role,scope):
+    if role=="university":
+        return any(g["uni"]==scope for g in p["groups"].values())
     if role=="coord":
         return scope=="all" or scope in [g["dept"] for g in p["groups"].values()]
     if role=="student":

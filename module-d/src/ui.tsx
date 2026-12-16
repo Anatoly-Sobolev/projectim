@@ -21,7 +21,9 @@ export function CompanyInfo({co,s,open}:{co:Company;s:State;open:(e:Item)=>void}
  <p className="kicker">№ {co.rank} в рейтинге <Top co={co}/></p>
  <h3>{co.short}</h3><p className="muted small">{co.name}</p><p className="small">ИНН {co.inn} {co.ogrn&&' · ОГРН '+co.ogrn}</p>
  <p className="verified"><CircleCheck size={16}/> Аккредитация действует по данным среза</p>
- <div className="calcTotal"><span>Мероприятия<b>{co.activity.toFixed(2)}</b></span>+<span>Кейсы<b>{co.casePoints}</b></span>=<span>Итого<b>{co.score.toFixed(2)}</b></span></div>
+ <div className="calcTotal"><span>Мероприятия<b>{co.activity.toFixed(2)}</b></span>+<span>Бонусы<b>{co.casePoints+co.extra}</b></span>=<span>Итого<b>{co.score.toFixed(2)}</b></span></div>
+ <div className="apart metric"><span>Принятые результаты · {co.closed}</span><b>+{15*co.closed}</b></div>
+ <div className="apart metric"><span>Стажировки · {co.interns}</span><b>+{20*co.interns}</b></div>
  <h3>Принятые кейсы · {co.caseCount}</h3>
  {co.caseTitles.map(t=><div key={t} className="apart metric"><span>{t}</span><b>+{s.caseValue}</b></div>)}
  {!co.caseCount&&<p>Пока нет принятых кейсов.</p>}

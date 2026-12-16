@@ -1,6 +1,6 @@
 import type {CenterData} from './center-model'
-export type Role='guest'|'partner'|'moderator'|'admin'|'coord'|'student'|'chair'|'customer'
-export const roles:Record<Role,string>={guest:'Гость',partner:'Партнёр',moderator:'Модератор',admin:'Администратор',coord:'Координатор',student:'Студент',chair:'Кафедра',customer:'Компания'}
+export type Role='university'|'guest'|'partner'|'moderator'|'admin'|'coord'|'student'|'chair'|'customer'
+export const roles:Record<Role,string>={university:'Вуз',guest:'Гость',partner:'Партнёр',moderator:'Модератор',admin:'Администратор',coord:'Координатор',student:'Студент',chair:'Кафедра',customer:'Компания'}
 export const metrics={
  events:'Мероприятия за всё время',recent:'Мероприятия за год',days:'Дни за всё время',
  recentDays:'Дни за год',groups:'Целевые аудитории',formats:'Форматы',months:'Месяцы активности за год'
@@ -9,7 +9,7 @@ export type Metric=keyof typeof metrics
 export type Weights=Record<Metric,number>
 export const keys=Object.keys(metrics) as Metric[]
 export const weightValue=(raw:string)=>Math.min(100,Math.max(0,Math.round(Number(raw)||0)))
-export type Company={name:string;short:string;inn:string;ogrn:string;score:number;rank:number;metrics:Weights;caseCount:number;caseTitles:string[];casePoints:number;activity:number}
+export type Company={name:string;short:string;inn:string;ogrn:string;score:number;rank:number;metrics:Weights;caseCount:number;extra:number;closed:number;interns:number;caseTitles:string[];casePoints:number;activity:number}
 export type Item={id:number;title:string;kind:string;start:string;end:string;time:string;audience:string[];description:string;project?:string;
  organizer:string;inn:string;place:string;status:'pending'|'published'|'rejected';version:number;author:string;reason:string}
 export type Stats={total:number;active:number;outside:number;inactive:number;duplicates:number;invalid:number}

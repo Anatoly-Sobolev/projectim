@@ -9,9 +9,10 @@ import './style.css'
 import {Center,Entrance} from './center'
 import {PanelsTopLeft,House} from 'lucide-react'
 import './desks.css'
+import './campus.css'
 
 type Page='home'|'projects'|'calendar'|'ranking'|'work'
-const accounts={coord:'Coord21!',student:'Student21!',chair:'Chair21!',customer:'Customer21!',partner:'Partner21!',moderator:'Moderator21!',admin:'Admin21!'}
+const accounts={university:'Uni21Demo!',coord:'Coord21!',student:'Student21!',chair:'Chair21!',customer:'Customer21!',partner:'Partner21!',moderator:'Moderator21!',admin:'Admin21!'}
 const landing=new URLSearchParams(location.search).get('view')
 
 function Login({s,enter}:{s:State;enter:(login:string,password:string)=>void}){
@@ -19,7 +20,7 @@ function Login({s,enter}:{s:State;enter:(login:string,password:string)=>void}){
  return <>
  {s.login&&<button className="secondary full" onClick={()=>enter('','')}><LogOut size={17}/>Выйти из аккаунта {s.login}</button>}
  {!s.shared&&<><p>Выберите роль для проверки. При смене роли данные в этом браузере сохраняются.</p>
- {(Object.keys(accounts) as (keyof typeof accounts)[]).map(login=><button className="rowLink roleBtn" key={login} onClick={()=>enter(login,accounts[login])}><span>{roles[login]}<small>{{coord:'Реестр, защиты, решения и ведомости',student:'Проекты, портфолио и сертификаты',chair:'Документы, студенты и ведомости',customer:'Кейсы, отклики и приёмка проектов',partner:'Загрузить план мероприятий из CSV',moderator:'Добавить событие или проверить заявку',admin:'Назначения, рейтинг и реестр компаний'}[login]}</small></span><ChevronRight/></button>)}
+ {(Object.keys(accounts) as (keyof typeof accounts)[]).map(login=><button className="rowLink roleBtn" key={login} onClick={()=>enter(login,accounts[login])}><span>{roles[login]}<small>{{university:'Кафедры, проекты и сводка вуза',coord:'Реестр, защиты, решения и ведомости',student:'Проекты, портфолио и сертификаты',chair:'Документы, студенты и ведомости',customer:'Кейсы, отклики и приёмка проектов',partner:'Загрузить план мероприятий из CSV',moderator:'Добавить событие или проверить заявку',admin:'Назначения, рейтинг и реестр компаний'}[login]}</small></span><ChevronRight/></button>)}
  </>}
  <details open={s.shared}><summary>Войти по логину и паролю</summary><form onSubmit={submit}><label>Логин<input required name="login" autoComplete="username"/></label><label>Пароль<input required name="password" type="password" autoComplete="current-password"/></label><button className="primary full">Войти в аккаунт</button></form></details>
  <Note>Учебная среда. Новых пользователей регистрирует администратор. Не вводите личные данные и настоящие пароли.</Note></>
@@ -57,15 +58,15 @@ function App(){
  return <>
  <header className="site"><div className="wrap">
  <button className="brand" onClick={()=>navigate('home')}><img src="/web/mark.svg" width="38" height="38" alt=""/><span>Единый<br/>проектный центр</span></button>
- <nav aria-label="Разделы"><button aria-current={atHome?'page':undefined} onClick={()=>navigate('home')}><House/>Главная</button>
+ <nav aria-label="Разделы" className="mainNav"><button aria-current={atHome?'page':undefined} onClick={()=>navigate('home')}><House/>Главная</button>
  {s.center&&<button aria-current={page==='projects'?'page':undefined} onClick={()=>navigate('projects')}><PanelsTopLeft/>Кабинет</button>}
  <button aria-current={page==='calendar'?'page':undefined} onClick={()=>navigate('calendar')}><CalendarDays/>Календарь</button>
  <button aria-current={page==='ranking'?'page':undefined} onClick={()=>navigate('ranking')}><ChartNoAxesColumn/>Рейтинг</button>
  {workName&&<button aria-current={page==='work'?'page':undefined} onClick={()=>navigate('work')}><WorkIcon/>{workName}{pending>0&&s.role==='moderator'&&<i>{pending}</i>}</button>}</nav>
  <div className="loginGroup"><span className="place"><MapPin size={16}/>Омск</span><button className="login" onClick={()=>ask(true)}>{s.login?<UserRound/>:<LogIn/>}{s.login?roles[s.role]:'Войти'}</button></div>
  </div></header>
- <main className="wrap" aria-busy={busy}>
- {s.shared&&<div className="sharedInfo"><span>Общий календарь · {roles[s.role]}</span><a href="/">Личная демоверсия</a></div>}
+ <main className="wrap" aria-busy={busy} data-page={page} data-role={s.role}>
+ {s.shared&&<div className="sharedInfo"><span>Общее пространство · {roles[s.role]}</span><a href="/">Личная демоверсия</a></div>}
  {atHome&&<Entrance s={s} enter={login=>s.role===login?navigate('projects'):s.shared?ask(true):change('login',{login,password:accounts[login]})} open={open} calendar={()=>navigate('calendar')} rank={()=>navigate('ranking')}/>}
  {page==='projects'&&s.center&&<Center key={s.role+s.login} s={s} change={change} rank={()=>navigate('ranking')}/>}
  {page==='calendar'&&<Calendar s={s} open={open} company={inspect} ranking={()=>navigate('ranking')} create={()=>editor()}/>}

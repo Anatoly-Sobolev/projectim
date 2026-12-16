@@ -98,7 +98,7 @@ def present(ctx):
         for c in reversed(cases(ctx["state"])):
             if role=="customer" and c["inn"]!=result["inn"]:
                 continue
-            if role=="student" and (c["status"]!="approved" or c["project"] or c["inn"] not in ctx["registry"]["companies"]):
+            if role=="student" and (c["status"]!="approved" or (c["project"] and not any(r["student"]==scope for r in c["replies"])) or c["inn"] not in ctx["registry"]["companies"]):
                 continue
             replies = [r for r in c["replies"] if role!="student" or r["student"]==scope]
             items.append({**c,"replies":replies})
@@ -160,7 +160,7 @@ def update(ctx,action,b):
             return f"Кейс опубликован. Компании начислено {CASE_POINTS} баллов"
         item.update(status="returned",reason=field(b,"reason","Комментарий",400))
         return "Кейс возвращён компании"
-    must(item["status"]=="approved" and not item["project"] and item["inn"] in ctx["registry"]["companies"],"Набор закрыт")
+    must(item["status"]=="approved" and (not item["project"] or action=="invite") and item["inn"] in ctx["registry"]["companies"],"Набор закрыт")
     if action=="apply":
         must(role=="student" and center.present(ctx)["members"],"Отклик доступен студенту",403)
         must(not any(r["student"]==scope for r in item["replies"]),"Отклик уже отправлен",409)

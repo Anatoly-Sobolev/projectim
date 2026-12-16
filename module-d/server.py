@@ -9,6 +9,7 @@ import re
 import secrets
 import storage
 import participation
+import flow
 import time
 from contextlib import asynccontextmanager, contextmanager, closing
 from datetime import datetime
@@ -34,7 +35,7 @@ ROLES = ("partner","moderator","admin",*roster.ROLES)
 DEMO = {"partner":"Partner21!", "moderator":"Moderator21!", "admin":"Admin21!",**center.DEMO_NAMES}
 COOKIE = "projectim_session"
 TTL = 7 * 86400
-VERSION = "2.2.0"
+VERSION = "2.3.0"
 
 
 def connect():
@@ -183,6 +184,7 @@ def view(ctx):
     day=today()
     companies,maxima,since=ranking(source["companies"],published,state["weights"],day)
     participation.add_points(companies,state)
+    flow.bonus(state,companies)
     if role!="moderator":
         events=[{**e,"author":"","reason":""} if role!="partner" or e["author"]!=ctx["login"] else e for e in events]
     data={"today":day.isoformat(),"since":since,"role":role,"login":ctx["login"],"shared":bool(ctx["room"]),
@@ -197,11 +199,11 @@ def view(ctx):
             "SELECT at,actor,operation FROM access_log WHERE space=? ORDER BY at DESC LIMIT 10",(ctx["id"],))]
         p=center.ensure(state)
         departments=sorted({g["dept"] for g in p["groups"].values()})
-        data["scopes"]={"coord":["all",*departments],"chair":departments,
+        data["scopes"]={"university":sorted({g["uni"] for g in p["groups"].values()}),"coord":["all",*departments],"chair":departments,
             "student":sorted({m["uni"]+":"+m["code"] for m in p["members"].values()}),
             "customer":[k for k,v in p["projects"].items() if v["order"]]+["inn:"+k for k in source["companies"]]}
     if role in roster.ROLES:
-        data["center"]=participation.present(ctx)
+        data["center"]=flow.present(ctx)
     return data
 
 
@@ -436,11 +438,11 @@ def participate(action:str,request:Request,body:dict):
     with session(request,True) as ctx:
         require(ctx["role"] in roster.ROLES,"Войдите в кабинет",403)
         authorized(ctx,ctx["role"],body.get("version"))
-        return save(ctx,participation.update(ctx,action,body))
+        return save(ctx,flow.operate(ctx,action,body))
 
 
 @app.post("/api/material/{kind}")
-def attach(kind:str,request:Request,payload:str=Form(...),file:UploadFile|None=None):
+def attach(kind:str,request:Request,payload:str=Form(...),file:UploadFile|None=None,extra:list[UploadFile]|None=None):
     require(kind in ("work","delivery","submission","exchange","certificate"),"Неверный тип материала")
     try:
         body=json.loads(payload)
@@ -451,7 +453,7 @@ def attach(kind:str,request:Request,payload:str=Form(...),file:UploadFile|None=N
         if kind in ("submission","exchange","certificate"):
             require(ctx["role"] in roster.ROLES,"Войдите в кабинет",403)
             authorized(ctx,ctx["role"],body.get("version"))
-            return save(ctx,participation.upload(ctx,kind,body,file))
+            return save(ctx,flow.upload(ctx,kind,body,([file] if file else [])+(extra or [])))
         authorized(ctx,"coord",body.get("version"))
         message=center.execute(ctx,kind,body)
         p=ctx["state"]["center"]
@@ -464,15 +466,33 @@ def attach(kind:str,request:Request,payload:str=Form(...),file:UploadFile|None=N
 def download_material(key:str,request:Request):
     with session(request) as ctx:
         require(ctx["role"] in roster.ROLES,"Нет доступа к материалу",403)
-        data=participation.present(ctx)
+        data=flow.present(ctx)
         versions=[w for m in data.get("members",[]) for w in m["work"]]
         versions.extend(data.get("exchange",[]))
+        versions.extend(r["work"] for r in data.get("reviews",{}).values() if r.get("work"))
         versions.extend(data.get("portfolio",{}).get("certificates",[]))
         versions.extend(d for p in data.get("orders",data.get("projects",[])) for d in p["deliveries"])
         meta=next((v["file"] for v in versions if v.get("file",{}).get("id")==key),None)
         require(meta,"Нет доступа к этой версии",403)
         return Response(storage.read(ctx,meta),media_type="application/octet-stream",
                         headers={"Content-Disposition":"attachment; filename*=UTF-8''"+quote(meta["name"])})
+
+
+@app.get("/api/bundle/{group}")
+def get_bundle(group:str,request:Request):
+    with session(request) as ctx:
+        return Response(flow.bundle(ctx,group),media_type="application/zip",headers={"Content-Disposition":"attachment; filename=documents.zip"})
+
+
+@app.get("/api/templates/{kind}")
+def document_template(kind:str,request:Request):
+    with session(request) as ctx:
+        require(ctx["role"] in ("chair","coord","student"),"Нет доступа",403)
+        forms={"report":["Студент","Группа","Проект","Компания","Период","Результат","Куратор"],
+            "diary":["Дата","Студент","Проект","Что сделано","Часы","Комментарий наставника"],
+            "assignment":["Вуз","Группа","Студент","Место практики","Начало","Окончание","Задание","Куратор"]}
+        require(kind in forms,"Нет формы",404)
+        return workbook(kind,roster.xlsx("Практика",forms[kind],[]))
 
 
 @app.post("/api/roster")
