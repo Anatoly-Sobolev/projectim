@@ -1,0 +1,37 @@
+export type Role='guest'|'partner'|'moderator'|'admin'
+export const roles:Record<Role,string>={guest:'Гость',partner:'Партнёр',moderator:'Модератор',admin:'Администратор'}
+export const metrics={
+ events:'Мероприятия за всё время',recent:'Мероприятия за год',days:'Дни за всё время',
+ recentDays:'Дни за год',groups:'Целевые аудитории',formats:'Форматы',months:'Месяцы активности за год'
+}
+export type Metric=keyof typeof metrics
+export type Weights=Record<Metric,number>
+export const keys=Object.keys(metrics) as Metric[]
+export type Company={name:string;short:string;inn:string;ogrn:string;score:number;rank:number;metrics:Weights}
+export type Item={id:number;title:string;kind:string;start:string;end:string;time:string;audience:string[];description:string;
+ organizer:string;inn:string;place:string;status:'pending'|'published'|'rejected';version:number;author:string;reason:string}
+export type Stats={total:number;active:number;outside:number;inactive:number;duplicates:number;invalid:number}
+export type State={events:Item[];companies:Company[];login:string;role:Role;weights:Weights;maxima:Weights;
+ today:string;since:string;version:number;release:string;users?:{role:Role;login:string}[];audit?:{at:string;who:string;what:string}[];
+ source:{sha:string;source:string;checked:string;stats:Stats;error?:string}}
+export const toDate=(iso:string)=>new Date(iso+'T12:00:00')
+export const dateText=(iso:string,year=false)=>toDate(iso).toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:year?'numeric':undefined}).replace(' г.','')
+export const period=(e:Item)=>e.start===e.end?dateText(e.start,true):dateText(e.start,e.start.slice(0,4)!==e.end.slice(0,4))+' – '+dateText(e.end,true)
+export const norm=(x:string)=>x.toLowerCase().replaceAll('ё','е').trim()
+export const asLocal=(s:string)=>s.split('-').reverse().join('.')
+export const emptyFilter={q:'',audience:'',kind:'',org:'',from:'',to:'',num:'',title:'',description:'',top:false,archive:false}
+export type Filter=typeof emptyFilter
+export function select(items:Item[], companies:Map<string,Company>, today:string, f:Filter){
+ return items.filter(e=>{
+  const c=companies.get(e.inn)
+  const text=norm([e.id,e.title,e.start,e.end,asLocal(e.start),asLocal(e.end),period(e),e.time,e.audience.join(' '),
+   e.description,e.organizer,e.inn,c?.name,e.place,e.kind].join(' '))
+  return e.status==='published' && (!f.top || (c?.rank??11)<=10)
+   && (!f.num||e.id===Number(f.num)) && (!f.audience||e.audience.includes(f.audience))
+   && (!f.kind||f.kind===e.kind) && (!f.org||f.org===e.organizer)
+   && norm(e.title).includes(norm(f.title)) && norm(e.description).includes(norm(f.description))
+   && norm(f.q).split(/\s+/).every(t=>text.includes(t))
+   && (f.from?e.end>=f.from:f.archive||!!f.to||!!f.num||!!f.q||e.end>=today)
+   && (!f.to||e.start<=f.to)
+ }).sort((a,b)=>a.start.localeCompare(b.start)||a.time.localeCompare(b.time)||a.id-b.id)
+}

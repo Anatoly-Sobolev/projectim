@@ -1,0 +1,8 @@
+node_modules/
+.venv/
+__pycache__/
+*.sqlite*
+data/
+.env
+*.log
+.pytest_cache/

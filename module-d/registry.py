@@ -1,0 +1,167 @@
+"""Импорт реестра, плановый пересмотр локального источника и рейтинг."""
+import csv
+import hashlib
+import io
+import re
+import threading
+from collections import defaultdict
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+OMSK = timezone(timedelta(hours=6))
+ROOT = Path(__file__).resolve().parent
+DEFAULT_SOURCE = ROOT / "examples/registry.csv"
+DEFAULT_WEIGHTS = dict(events=15, recent=25, days=10, recentDays=20, groups=15, formats=10, months=5)
+
+
+def today():
+    return datetime.now(OMSK).date()
+
+
+def normalize(value):
+    return re.sub(r"[^a-zа-я0-9]+", "", value.lower().replace("ё", "е"))
+
+
+def table(raw):
+    """Первые служебные строки и разделители в полях не меняют нумерацию."""
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        text = raw.decode("utf-16")
+    else:
+        try:
+            text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = raw.decode("cp1251")
+    if "\0" in text:
+        raise ValueError("Нужен текстовый CSV в UTF-8 или Windows-1251")
+    for n, line in enumerate(text.splitlines()[:20]):
+        delim = max(";\t,|", key=line.count)
+        if line.count(delim) >= 2:
+            stream = io.StringIO(text, newline="")
+            for _ in range(n):
+                stream.readline()
+            reader = csv.reader(stream, delimiter=delim, strict=True)
+            return [normalize(s) for s in next(reader)], reader, n
+    raise ValueError("Проверьте разделитель и заголовки CSV")
+
+
+def column(headers, *names, optional=False):
+    for name in names:
+        if name in headers:
+            return headers.index(name)
+    for name in names:
+        for i, header in enumerate(headers):
+            if header.startswith(name):
+                return i
+    if not optional:
+        raise ValueError(f"В таблице нет поля «{names[0]}»")
+
+
+def short_name(label):
+    label = re.sub(r"^общество с ограниченной ответственностью\s*|^ООО\s*|^акционерное общество\s*|^АО\s+", "", label, flags=re.I)
+    label = label.strip(' «»"“”')
+    return label.capitalize() if label.isupper() and len(label) > 5 else label
+
+
+def parse_registry(raw):
+    headers, rows, _ = table(raw)
+    inn = column(headers, "инн", "inn", "идентификационныйномерналогоплательщика")
+    title = column(headers, "наименованиеорганизации", "полноенаименование", "наименование", "название", "name", "организация")
+    status = column(headers, "статус", "status", "состояние")
+    ogrn = column(headers, "огрн", "ogrn", optional=True)
+    stats = dict(total=0, invalid=0, outside=0, inactive=0, duplicates=0)
+    companies = {}
+    for row in rows:
+        if not any(row):
+            continue
+        stats["total"] += 1
+        if len(row) <= max(inn, title, status):
+            stats["invalid"] += 1
+            continue
+        code = re.sub(r"\s+", "", row[inn]).strip('="\'')
+        name = " ".join(row[title].split())
+        if not re.fullmatch(r"[0-9]{10}", code) or not name or len(name) > 500:
+            stats["invalid"] += 1
+        elif not code.startswith("55"):
+            stats["outside"] += 1
+        elif row[status].strip().casefold() != "действует":
+            stats["inactive"] += 1
+        elif code in companies:
+            stats["duplicates"] += 1
+        else:
+            companies[code] = {"inn": code, "name": name, "short": short_name(name),
+                               "ogrn": row[ogrn].strip()[:20] if ogrn is not None and ogrn < len(row) else ""}
+    if not companies:
+        raise ValueError("Нет действующих организаций с десятизначным ИНН, начинающимся на 55. Сохранён предыдущий реестр.")
+    if len(companies) > 2500:
+        raise ValueError("Превышен лимит демонстрационного реестра")
+    stats["active"] = len(companies)
+    return dict(companies=companies, stats=stats, sha=hashlib.sha256(raw).hexdigest(),
+                checked=datetime.now(OMSK).isoformat(timespec="seconds"))
+
+
+class Source:
+    """Чтение при старте и по расписанию. Ошибка не обнуляет рабочий снимок."""
+    def __init__(self, path):
+        self.path = Path(path)
+        self.lock = threading.RLock()
+        self.version = None
+        self.snapshot = parse_registry(DEFAULT_SOURCE.read_bytes())
+        self.snapshot["source"] = "Открытый срез · 03.11.2026 · ИНН 55"
+
+    def refresh(self):
+        with self.lock:
+            try:
+                stat = self.path.stat()
+                version = stat.st_mtime_ns, stat.st_size
+                if stat.st_size > 32*1024*1024:
+                    raise ValueError("Файл больше 32 МБ")
+                if version != self.version:
+                    data = parse_registry(self.path.read_bytes())
+                    data["source"] = self.snapshot["source"] if self.path == DEFAULT_SOURCE else self.path.name
+                    self.snapshot, self.version = data, version
+                self.snapshot = {**self.snapshot, "error": "", "checked": datetime.now(OMSK).isoformat(timespec="seconds")}
+            except (OSError, ValueError, csv.Error):
+                self.snapshot = {**self.snapshot, "error": "Источник недоступен или повреждён. Показан последний корректный срез."}
+            return self.snapshot
+
+
+def ranking(companies, events, weights, as_of):
+    """Год — после той же даты прошлого года по сегодня. Дни считаем включительно."""
+    try:
+        anniversary = as_of.replace(year=as_of.year - 1)
+    except ValueError:
+        anniversary = date(as_of.year - 1, 2, 28)
+    since = anniversary + timedelta(days=1)
+    grouped = defaultdict(list)
+    for event in events:
+        if event["status"] == "published" and event["start"] <= as_of.isoformat():
+            grouped[event["inn"]].append(event)
+    result = []
+    maxima = dict.fromkeys(DEFAULT_WEIGHTS, 0)
+    for code, company in companies.items():
+        history = grouped[code]
+        audiences, formats, months = set(), set(), set()
+        values = dict.fromkeys(DEFAULT_WEIGHTS, 0)
+        for event in history:
+            start = date.fromisoformat(event["start"])
+            end = min(date.fromisoformat(event["end"]), as_of)
+            values["events"] += 1
+            values["days"] += (end - start).days + 1
+            if end >= since:
+                values["recent"] += 1
+                values["recentDays"] += (end - max(since, start)).days + 1
+                months.add(start.strftime("%Y-%m"))
+            formats.add(normalize(event["kind"]))
+            audiences.update(normalize(x) for x in event["audience"] if normalize(x))
+        values.update(groups=len(audiences), formats=len(formats), months=len(months))
+        for k, v in values.items():
+            maxima[k] = max(maxima[k], v)
+        result.append({**company, "metrics": values})
+    total = sum(weights.values())
+    for item in result:
+        item["score"] = round(100 * sum(weights[k] * value / (maxima[k] or 1)
+            for k, value in item["metrics"].items()) / total, 2)
+    result.sort(key=lambda i: (-i["score"], -i["metrics"]["recent"], i["inn"]))
+    for pos, item in enumerate(result, 1):
+        item["rank"] = pos
+    return result, maxima, since.isoformat()

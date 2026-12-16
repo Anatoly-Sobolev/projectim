@@ -1,0 +1,336 @@
+"""Проектим. Изолированные учебные пространства, серверная проверка ролей."""
+import asyncio
+import csv
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import sqlite3
+import time
+from contextlib import asynccontextmanager, contextmanager
+from datetime import datetime
+from pathlib import Path
+
+from fastapi import FastAPI, Request, HTTPException, UploadFile, Form
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.middleware.gzip import GZipMiddleware
+
+from demo import seed
+from events import validate, parse_events, identity
+from registry import ROOT, DEFAULT_SOURCE, DEFAULT_WEIGHTS, Source, parse_registry, ranking, today, OMSK
+
+DATA = Path(os.getenv("APP_DATA", ROOT / "data"))
+DATA.mkdir(exist_ok=True, parents=True)
+registry = Source(os.getenv("REGISTRY_CSV", DEFAULT_SOURCE))
+registry.refresh()
+ROLES = ("partner","moderator","admin")
+DEMO = {"partner":"Partner21!", "moderator":"Moderator21!", "admin":"Admin21!"}
+COOKIE = "projectim_session"
+TTL = 7 * 86400
+VERSION = "1.0.0"
+
+
+def connect():
+    db = sqlite3.connect(DATA / "projectim.sqlite", timeout=10)
+    db.execute("PRAGMA foreign_keys=ON")
+    return db
+
+
+def init_db():
+    db = connect()
+    try:
+        db.executescript("""
+        PRAGMA journal_mode=WAL;
+        CREATE TABLE IF NOT EXISTS spaces (
+           id TEXT PRIMARY KEY, updated INTEGER NOT NULL, content TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS sessions (
+           token TEXT PRIMARY KEY, space TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+           login TEXT NOT NULL, expires INTEGER NOT NULL, failures INTEGER NOT NULL DEFAULT 0,
+           blocked INTEGER NOT NULL DEFAULT 0);
+        CREATE INDEX IF NOT EXISTS sessions_space ON sessions(space);
+        """)
+    finally:
+        db.close()
+
+
+async def refresh_loop():
+    while True:
+        await asyncio.sleep(60)
+        await asyncio.to_thread(registry.refresh)
+        with connect() as db:
+            db.execute("DELETE FROM sessions WHERE expires<?",(time.time(),))
+            db.execute("DELETE FROM spaces WHERE updated<? AND NOT EXISTS (SELECT 1 FROM sessions WHERE space=spaces.id)",(time.time()-TTL,))
+
+
+@asynccontextmanager
+async def lifespan(app):
+    init_db()
+    task=asyncio.create_task(refresh_loop())
+    try:
+        yield
+    finally:
+        task.cancel()
+
+
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(GZipMiddleware,minimum_size=1200)
+app.mount("/web",StaticFiles(directory=ROOT/"web"),name="web")
+
+
+def require(ok, message, code=400):
+    if not ok:
+        raise HTTPException(code, message)
+
+
+@app.middleware("http")
+async def safety(request: Request, call_next):
+    if request.method=="POST":
+        if request.headers.get("x-projectim")!="1":
+            return JSONResponse({"detail":"Откройте форму в приложении"},403)
+        if int(request.headers.get("content-length","0"))>34*1024*1024:
+            return JSONResponse({"detail":"Файл слишком большой"},413)
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"]="nosniff"
+    response.headers["Referrer-Policy"]="no-referrer"
+    response.headers["Content-Security-Policy"]="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    response.headers["Cache-Control"]="no-store" if request.url.path.startswith("/api") else "no-cache"
+    return response
+
+
+@app.get("/")
+def index():
+    index_file=ROOT/"web/index.html"
+    return FileResponse(index_file if index_file.exists() else ROOT/"web/preview.html")
+
+
+@app.get("/health")
+def health():
+    return {"status":"ok","version":VERSION,"active":len(registry.snapshot["companies"])}
+
+
+@app.get("/template.csv")
+def template():
+    return FileResponse(ROOT/"examples/events.csv",filename="events.csv",media_type="text/csv")
+
+
+def digest(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def password_hash(password,salt):
+    return hashlib.pbkdf2_hmac("sha256",password.encode(),bytes.fromhex(salt),250000).hex()
+
+
+@contextmanager
+def session(request, write=False):
+    key = digest(request.cookies.get(COOKIE,""))
+    db = connect()
+    try:
+        db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+        row=db.execute("""SELECT space,login,content,failures,blocked
+            FROM sessions JOIN spaces ON space=spaces.id WHERE token=? AND expires>?""",(key,time.time())).fetchone()
+        if row:
+            space,login,content,failures,blocked=row
+            state=json.loads(content)
+        else:
+            require(not write,"Сессия истекла. Обновите страницу.",401)
+            state=seed(registry.snapshot["companies"])
+            space,login,failures,blocked=None,"",0,0
+        role=login if login in DEMO else state["users"].get(login,{}).get("role","guest")
+        ctx={"db":db,"key":key,"id":space,"login":login,"role":role,"state":state,
+             "fails":failures,"blocked":blocked,"registry":state.get("registry",registry.snapshot)}
+        yield ctx
+        db.commit()
+    finally:
+        db.close()
+
+
+def issue(db, space, login):
+    token=secrets.token_urlsafe(32)
+    db.execute("INSERT INTO sessions(token,space,login,expires) VALUES (?,?,?,?)",
+        (digest(token),space,login,int(time.time()+TTL)))
+    return token
+
+
+def with_cookie(request, data, token):
+    result=JSONResponse(data)
+    result.set_cookie(COOKIE,token,max_age=TTL,httponly=True,samesite="lax",
+                      secure=request.url.scheme=="https" or request.headers.get("x-forwarded-proto")=="https")
+    return result
+
+
+def view(ctx):
+    state,source,role=ctx["state"],ctx["registry"],ctx["role"]
+    events=[e for e in state["events"] if e["status"]=="published" or
+            role=="moderator" or (role=="partner" and e["author"]==ctx["login"])]
+    day=today()
+    companies,maxima,since=ranking(source["companies"],events,state["weights"],day)
+    data={"today":day.isoformat(),"since":since,"role":role,"login":ctx["login"],
+          "version":state["version"],"release":VERSION,"events":events,"companies":companies,
+          "weights":state["weights"],"maxima":maxima,"source":{k:v for k,v in source.items() if k!="companies"}}
+    if role=="admin":
+        data["users"]=[{"login":k,"role":v["role"]} for k,v in state["users"].items()]
+        data["audit"]=state["audit"]
+    return data
+
+
+@app.get("/api/state")
+def get_state(request:Request):
+    with session(request) as ctx:
+        if ctx["id"]:
+            return view(ctx)
+        db=ctx["db"]
+        db.rollback()
+        db.execute("BEGIN IMMEDIATE")
+        space=secrets.token_urlsafe(24)
+        db.execute("INSERT INTO spaces VALUES(?,?,?)",(space,int(time.time()),json.dumps(ctx["state"],ensure_ascii=False)))
+        return with_cookie(request,view(ctx),issue(db,space,""))
+
+
+@app.post("/api/login")
+def login(request:Request, body:dict):
+    name=str(body.get("login","")).strip().casefold()
+    password=str(body.get("password",""))
+    require(len(password)<=128,"Слишком длинный пароль")
+    with session(request, True) as ctx:
+        db=ctx["db"]
+        require(ctx["blocked"]<=time.time(),"Слишком много попыток. Повторите через минуту.",429)
+        valid=not name and not password
+        if name in DEMO:
+            valid=hmac.compare_digest(password.encode(),DEMO[name].encode())
+        elif name in ctx["state"]["users"]:
+            user=ctx["state"]["users"][name]
+            valid=hmac.compare_digest(password_hash(password,user["salt"]),user["hash"])
+        if not valid:
+            fails=ctx["fails"]+1
+            db.execute("UPDATE sessions SET failures=?,blocked=? WHERE token=?",
+                       (fails%8,int(time.time()+60) if fails>=8 else 0,ctx["key"]))
+            return JSONResponse({"detail":"Неверный логин или пароль"},401)
+        db.execute("DELETE FROM sessions WHERE token=?",(ctx["key"],))
+        return with_cookie(request,{"ok":True},issue(db,ctx["id"],name))
+
+
+def authorized(ctx,role,version):
+    require(ctx["role"]==role,"Эта операция недоступна вашей роли",403)
+    require(ctx["state"]["version"]==version,"Данные уже изменились. Обновите страницу и повторите действие.",409)
+
+
+def save(ctx,action):
+    s=ctx["state"]
+    s["version"]+=1
+    s["audit"]=[{"at":datetime.now(OMSK).strftime("%d.%m %H:%M"),"who":ctx["login"],"what":action}]+s["audit"][:39]
+    ctx["db"].execute("UPDATE spaces SET content=?,updated=? WHERE id=?",
+                      (json.dumps(s,ensure_ascii=False),int(time.time()),ctx["id"]))
+    return {"ok":True,"message":action}
+
+
+def append_event(s,obj,login,status):
+    require(len(s["events"])<700,"Достигнут лимит мероприятий демонстрационного пространства")
+    s["events"].append({**obj,"author":login,"id":len(s["events"])+1,"status":status,"version":1,"reason":""})
+
+
+@app.post("/api/event")
+def edit(request:Request,body:dict):
+    with session(request,True) as ctx:
+        authorized(ctx,"moderator",body.get("version"))
+        s=ctx["state"]
+        event=next((e for e in s["events"] if e["id"]==body.get("id")),None)
+        require(event or body.get("id") is None,"Мероприятие не найдено",404)
+        decision=body.get("action","save")
+        require(decision in ("save","approve","reject"),"Неизвестная операция")
+        if decision!="save":
+            require(event and event["status"]=="pending","Заявка уже рассмотрена",409)
+        if decision=="reject":
+            reason=str(body.get("reason","")).strip()
+            require(1<=len(reason)<=500,"Укажите причину возврата до 500 символов")
+            event.update(status="rejected",reason=reason,version=event["version"]+1)
+            return save(ctx,f"Заявка № {event['id']} возвращена с комментарием")
+        try:
+            obj=validate(body.get("event",event),ctx["registry"]["companies"])
+        except ValueError as exc:
+            raise HTTPException(422,str(exc))
+        require(not any(identity(e)==identity(obj) for e in s["events"] if e is not event and e["status"]!="rejected"),
+                "Такое мероприятие уже есть",409)
+        if event:
+            require(event["status"]!="rejected","Эта заявка уже возвращена")
+            event.update(**obj,version=event["version"]+1)
+            if decision=="approve":
+                event["status"]="published"
+            verb="опубликовано" if decision=="approve" else "обновлено"
+            return save(ctx,f"Мероприятие № {event['id']} {verb}")
+        append_event(s,obj,ctx["login"],"published")
+        return save(ctx,f"Мероприятие № {len(s['events'])} опубликовано")
+
+
+@app.post("/api/import/{kind}")
+def upload(kind:str, request:Request,file:UploadFile,version:int=Form(...),confirm:bool=Form(False)):
+    require(kind in ("events","registry"),"Неизвестный тип импорта")
+    limit=32*1024*1024 if kind=="registry" else 1024*1024
+    raw=file.file.read(limit+1)
+    require(0<len(raw)<=limit,"Файл пуст или превышает ограничение размера")
+    with session(request,True) as ctx:
+        authorized(ctx,"admin" if kind=="registry" else "partner",version)
+        s=ctx["state"]
+        try:
+            if kind=="registry":
+                data=parse_registry(raw)
+                if not confirm:
+                    return {**data["stats"],"preview":list(data["companies"].values())[:3],"sha":data["sha"]}
+                data["source"]="Локальный CSV · "+Path(file.filename or "registry.csv").name[:120]
+                s["registry"]=data
+                return save(ctx,f"Реестр обновлён. Компаний в выборке — {len(data['companies'])}")
+            events,errors,repeats=parse_events(raw,ctx["registry"]["companies"],s["events"])
+        except (ValueError,csv.Error) as exc:
+            raise HTTPException(422,f"Проверьте CSV. {exc}")
+        if not confirm:
+            return {"valid":len(events),"errors":errors,"duplicates":repeats,"preview":events[:5]}
+        require(events,"Нет новых корректных строк")
+        for obj in events:
+            append_event(s,obj,ctx["login"],"pending")
+        return save(ctx,f"На модерацию передано {len(events)}. Повторов — {repeats}, ошибок — {len(errors)}")
+
+
+@app.post("/api/admin/{action}")
+def manage(action:str, request:Request, body:dict):
+    with session(request,True) as ctx:
+        authorized(ctx,"admin",body.get("version"))
+        s=ctx["state"]
+        if action=="weights":
+            weights=body.get("weights")
+            require(isinstance(weights,dict) and set(weights)==set(DEFAULT_WEIGHTS)
+                    and all(type(v) in (float,int) and 0<=v<=100 for v in weights.values())
+                    and sum(weights.values())>0,"Задайте веса от 0 до 100. Хотя бы один должен быть положительным")
+            s["weights"]=weights
+            return save(ctx,"Веса сохранены. Рейтинг и рекомендации пересчитаны")
+        if action=="user":
+            name=str(body.get("login","")).strip().casefold()
+            role=body.get("role")
+            pwd=body.get("password","")
+            require(re.fullmatch(r"[a-z0-9._-]{3,32}",name) and name not in DEMO and name not in s["users"],
+                    "Логин занят или неверен. Используйте 3–32 латинские буквы, цифры или . _ -")
+            require(role in ROLES and isinstance(pwd,str) and 8<=len(pwd)<=128,"Выберите роль и пароль от 8 до 128 символов")
+            require(len(s["users"])<50,"Лимит учебных пользователей исчерпан")
+            salt=secrets.token_hex(16)
+            s["users"][name]={"role":role,"salt":salt,"hash":password_hash(pwd,salt)}
+            return save(ctx,"Создан пользователь "+name)
+        if action=="refresh":
+            source=registry.refresh()
+            require(not source["error"],source["error"])
+            s.pop("registry",None)
+            return save(ctx,"Подключён автоматически обновляемый реестр")
+        if action=="reset":
+            require(body.get("confirm")=="reset","Подтвердите сброс")
+            old=s["version"]
+            s.clear()
+            s.update(seed(registry.snapshot["companies"]))
+            s["version"]=old
+            return save(ctx,"Демонстрационные данные восстановлены")
+        raise HTTPException(404,"Неизвестная операция")
+
+
+if __name__=="__main__":
+    import uvicorn
+    uvicorn.run(app,host="127.0.0.1",port=8080)

@@ -1,0 +1,133 @@
+import io
+import csv
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+from fastapi.testclient import TestClient
+
+import server
+from registry import DEFAULT_WEIGHTS, ROOT, parse_registry, ranking, Source
+
+
+class TestPortal(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory()
+        server.DATA=Path(self.temp.name)
+        self.client=TestClient(server.app)
+        self.client.__enter__()
+        self.client.headers["X-Projectim"]="1"
+        self.state()
+
+    def tearDown(self):
+        self.client.__exit__(None,None,None)
+        self.temp.cleanup()
+
+    def state(self):
+        return self.client.get("/api/state").json()
+
+    def post(self,path,**data):
+        return self.client.post("/api/"+path,json={"version":self.state()["version"],**data})
+
+    def login(self,name="",password=None):
+        r=self.post("login",login=name,password=server.DEMO.get(name,"") if password is None else password)
+        self.assertEqual(r.status_code,200,r.text)
+
+    def upload(self,kind="events",confirm=False,raw=None):
+        return self.client.post("/api/import/"+kind,files={"file":("test.csv",raw or (ROOT/"examples/events.csv").read_bytes())},
+            data={"confirm":str(confirm).lower(),"version":self.state()["version"]})
+
+    def test_guest_and_privileges(self):
+        s=self.state()
+        self.assertEqual(s["role"],"guest")
+        self.assertNotIn("users",s)
+        self.assertEqual(len([c for c in s["companies"] if c["rank"]<=10]),10)
+        self.assertTrue(all(c["inn"].startswith("55") for c in s["companies"]))
+        self.assertEqual(self.post("login",login="admin",password="wrong").status_code,401)
+        for role in ["","moderator","partner","admin"]:
+            self.login(role)
+            if role!="partner":self.assertEqual(self.upload().status_code,403)
+            if role!="moderator":self.assertEqual(self.post("event").status_code,403)
+            if role!="admin":self.assertEqual(self.post("admin/weights").status_code,403)
+
+    def test_moderation(self):
+        n=len(self.state()["events"])
+        self.login("partner")
+        self.assertEqual(self.upload().json()["valid"],2)
+        self.assertEqual(len(self.state()["events"]),n)
+        self.assertTrue(self.upload(confirm=True).is_success)
+        self.assertEqual(self.upload().json()["duplicates"],2)
+        self.login()
+        self.assertEqual(len(self.state()["events"]),n)
+        self.login("moderator")
+        a,b=self.state()["events"][-2:]
+        self.assertEqual(a["status"],"pending")
+        self.assertTrue(self.post("event",id=a["id"],action="approve").is_success)
+        self.assertEqual(self.post("event",id=a["id"],action="approve").status_code,409)
+        self.assertTrue(self.post("event",id=b["id"],action="reject",reason="Уточните место").is_success)
+        self.login()
+        self.assertEqual(len(self.state()["events"]),n+1)
+        self.login("partner")
+        self.assertIn("Уточните",self.state()["events"][-1]["reason"])
+
+    def test_create_edit_and_stale(self):
+        self.login("moderator")
+        e=self.state()["events"][0]
+        self.assertEqual(self.post("event",event=e).status_code,409)
+        e["title"]="Новый курс"
+        self.assertTrue(self.post("event",event=e).is_success)
+        i=self.state()["events"][-1]["id"]
+        e["time"]="17:00"
+        self.assertTrue(self.post("event",event=e,id=i).is_success)
+        self.assertEqual(self.post("event",event=e,id=i,version=1).status_code,409)
+        e["end"]="2000-01-01"
+        self.assertEqual(self.post("event",event=e,id=i).status_code,422)
+        self.login()
+        self.assertEqual(self.state()["events"][-1]["time"],"17:00")
+
+    def test_manual_registration_and_weights(self):
+        self.login("admin")
+        original=self.state()
+        self.assertTrue(self.post("admin/user",login="tester",password="sample-pass",role="partner").is_success)
+        self.assertEqual(self.post("admin/user",login="tester",password="sample-pass",role="admin").status_code,400)
+        weights=dict.fromkeys(DEFAULT_WEIGHTS,0)
+        self.assertEqual(self.post("admin/weights",weights=weights).status_code,400)
+        weights["groups"]=100
+        self.assertTrue(self.post("admin/weights",weights=weights).is_success)
+        self.login("tester","sample-pass")
+        self.assertEqual(self.state()["role"],"partner")
+        self.assertNotEqual(self.state()["companies"],original["companies"])
+        other=TestClient(server.app)
+        self.assertEqual(other.get("/api/state").json()["weights"],DEFAULT_WEIGHTS)
+        other.close()
+
+    def test_registry(self):
+        data="ИНН;Наименование;Статус\n5500000001;А;Действует\n5500000001;А;Действует\n5500000002;Б;Аннулирована\n7700000001;В;Действует\n55;Г;Действует"
+        raw=data.encode("cp1251")
+        stats=parse_registry(raw)["stats"]
+        self.assertEqual(stats,dict(total=5,active=1,outside=1,inactive=1,invalid=1,duplicates=1))
+        self.login("admin")
+        self.assertTrue(self.upload("registry",True,raw).is_success)
+        self.assertEqual(len(self.state()["companies"]),1)
+        self.assertEqual(self.upload("registry",True,b"bad").status_code,422)
+        self.assertEqual(len(self.state()["companies"]),1)
+        self.assertTrue(self.post("admin/refresh").is_success)
+        path=server.DATA/"input.csv"
+        source=Source(path)
+        path.write_bytes(raw)
+        self.assertEqual(source.refresh()["stats"]["active"],1)
+        path.write_bytes(b"bad")
+        self.assertTrue(source.refresh()["error"])
+        self.assertEqual(source.snapshot["stats"]["active"],1)
+
+    def test_year_boundary(self):
+        ev=dict(status="published",inn="55",start="2025-12-15",end="2025-12-18",kind="Курс",audience=["Дети","Дети"])
+        items=[ev,dict(ev,status="pending"),dict(ev,start="2027-01-01",end="2027-01-02")]
+        result,_,start=ranking({"55":{"inn":"55"}},items,DEFAULT_WEIGHTS,date(2026,12,16))
+        self.assertEqual(start,"2025-12-17")
+        self.assertEqual(result[0]["metrics"],dict(events=1,recent=1,days=4,recentDays=2,groups=1,formats=1,months=1))
+        self.assertEqual(result[0]["score"],100)
+
+
+if __name__=="__main__":
+    unittest.main()
