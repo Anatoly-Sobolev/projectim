@@ -21,13 +21,33 @@ assert all(t in (HERE/"database.md").read_text("utf8") for t in
 assert list(score["verify"]()[0].values())==[90,62.5,60,52.5,52.5]
 print("OK · Данные Б и SQL совпадают. 11 проектов, 39 участий, 20 связей. Оценка 5 аналогов, 256 вариантов весов.")
 
+def verify_review():
+    guide=(HERE/"review.md").read_text("utf8")
+    for link in re.findall(r"\]\(([^)]+)\)",guide):
+        if link.startswith("https://"):
+            continue
+        if link.startswith("#"):
+            assert "\n## "+link[1:].upper()+"\n" in guide,link
+        else:
+            assert (HERE/link).exists(),link
+    table=guide.split("| Вес центра, %")[1].split("\n\n")[0].splitlines()
+    assert tuple(map(int,table[0].split("|")[1:9]))==score["weights"]
+    for row,values,total in zip(table[1:],score["scores"].values(),score["evaluate"]().values(),strict=True):
+        cells=[c.strip() for c in row.split("|")[1:-1]]
+        assert tuple(map(int,cells[1:9]))==values
+        assert float(cells[9].replace(",","."))==total
+    print("OK · Памятка В1–В5, локальные ссылки и расчёт баллов.")
+
+verify_review()
+
 def verify_pdf():
     from pypdf import PdfReader
     import pypdfium2 as pdfium
     pdf=HERE.parent/"output/pdf/21.03.pdf"
     doc=PdfReader(pdf)
     assert len(doc.pages)==len(doc.outline)==26
-    ids={p.indirect_reference.idnum for p in doc.pages}
+    ids={p.indirect_reference.idnum:i for i,p in enumerate(doc.pages,1)}
+    routes=set()
     pages=[p.extract_text() for p in doc.pages]
     for i,words in {
         2:["П01","32"],3:["К8"],4:["МИЭМ","90","Moodle"],5:["Битрикс24"],
@@ -51,6 +71,7 @@ def verify_pdf():
             data=a.get_object()
             if "/Dest" in data:
                 assert data["/Dest"][0].idnum in ids
+                routes.add((i+1,ids[data["/Dest"][0].idnum]))
                 count+=1
             else:
                 uri=data["/A"]["/URI"]
@@ -58,6 +79,9 @@ def verify_pdf():
                 links.add(uri)
         assert "/Annots" in p
     assert len(links)>=20 and count>=85
+    for route in [(1,17,19,20,23,24,21,22,25),(17,23),(17,24),(17,18,24)]:
+        for pair in zip(route,route[1:]):
+            assert pair in routes,pair
     with pdfium.PdfDocument(pdf) as pd:
         for i in range(26):
             page=pd[i]
