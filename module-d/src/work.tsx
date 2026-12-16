@@ -1,0 +1,150 @@
+import {useState,type FormEvent} from 'react'
+import {ArrowRight,Trophy,FileUp,Download,ChevronRight, Plus, Check, X, Pencil,RefreshCw,UserRoundPlus,Info} from 'lucide-react'
+import {State,Company,Item,metrics,keys,roles,Weights,asLocal,period,norm,Stats} from './model'
+import {Modal,Empty,Note} from './ui'
+import {SearchBox} from './calendar'
+
+export async function api(path:string,body?:object){
+ const isForm=body instanceof FormData
+ const resp=await fetch('/api/'+path,{method:body?'POST':'GET',headers:{'X-Projectim':'1',...(!isForm&&body?{'Content-Type':'application/json'}:{})},body:isForm?body:body?JSON.stringify(body):undefined})
+ const data=await resp.json().catch(()=>({detail:'Сервер не ответил. Обновите страницу.'}))
+ if(!resp.ok)throw Error(typeof data.detail==='string'?data.detail:'Проверьте заполнение полей')
+ return data
+}
+export type Change=(url:string,data:object,after?:()=>void)=>Promise<void>
+type Context={s:State;change:Change}
+export function Rating({s,open,admin}:{s:State;open:(c:Company)=>void;admin:()=>void}){
+ const [q,setQ]=useState(''),[only,setOnly]=useState(false),[limit,setLimit]=useState(25),[help,setHelp]=useState(false)
+ const subset=s.companies.filter(c=>(!only||c.rank<=10)&&norm(c.name+' '+c.inn+' '+c.ogrn).includes(norm(q)))
+ return <section><div className="pageHead"><h1>Рейтинг ИТ-компаний</h1><p>Омская область · {s.companies.length} организаций с действующей аккредитацией</p></div>
+ <div className="bar"><SearchBox value={q} change={setQ} hint="Название, ИНН или ОГРН"/>
+ <button className={'secondary '+(only?'chosen':'')} onClick={()=>setOnly(!only)}><Trophy size={17}/>Топ-10</button>
+ <button className="secondary" onClick={()=>setHelp(true)}><Info size={17}/>Как считаем</button>
+ {s.role==='admin'&&<button className="primary" onClick={admin}>Изменить веса</button>}</div>
+ <div className="caption">Источник · {s.source.source} · проверка {new Date(s.source.checked).toLocaleString('ru-RU',{timeZone:'Asia/Omsk'})} по Омску. Рейтинг построен на учебных событиях.</div>
+ {s.source.error&&<p className="error">{s.source.error}</p>}
+ <div className="pane table">
+ <div className="ratingHead"><span>№</span><span>Компания</span><span>События</span><span>Дни</span><span>Баллы</span><span/></div>
+ {subset.slice(0,limit).map(c=><button key={c.inn} className={'ratingRow '+(c.rank<=10?'leader':'')} onClick={()=>open(c)}>
+ <b>{c.rank}</b><span><strong>{c.short}{c.rank<=10&&<Trophy aria-label="Топ-10" size={15}/>}</strong><small>ИНН {c.inn}</small></span><span>{c.metrics.events}</span><span>{c.metrics.days}</span>
+ <b className="score">{c.score.toFixed(2)}<i style={{width:c.score+'%'}}/></b><ChevronRight size={17}/></button>)}
+ {!subset.length&&<Empty>Таких компаний нет в выборке. Проверьте название или ИНН.</Empty>}</div>
+ {limit<subset.length&&<button className="secondary full" onClick={()=>setLimit(limit+25)}>Ещё компании · {subset.length-limit}</button>}
+ {help&&<Modal title="Как считаем баллы" close={()=>setHelp(false)}>
+ <p>Учитываем опубликованные мероприятия, которые уже начались. Связываем их с организациями по ИНН. Для каждого показателя делим значение компании на максимум по выборке и умножаем на вес. Сумму делим на сумму весов и умножаем на 100.</p>
+ <p>Годовой период с {asLocal(s.since)} по {asLocal(s.today)}. Дни считаем включительно в пределах периода, по каждому событию отдельно. Месяцы активности — разные месяцы старта у событий, затронувших период.</p>
+ {keys.map(k=><div key={k} className="apart metric"><span>{metrics[k]}</span><b>{s.weights[k]}</b></div>)}
+ <Note>При равенстве баллов выше организация с большим числом мероприятий за год, затем с меньшим ИНН. Нажмите на компанию, чтобы проверить вклад каждого показателя.</Note>
+ </Modal>}
+ </section>
+}
+
+type Preview={valid:number;duplicates:number;errors:string[];preview:any[];sha?:string}&Stats
+function Summary({stats}:{stats:Stats}){
+ return <div className="summary">{[['Строк',stats.total],['Омск · действуют',stats.active],['Другой регион',stats.outside],['Не действуют',stats.inactive],['Повторы',stats.duplicates],['Ошибки',stats.invalid]].map(([label,n])=><div key={label}><small>{label}</small><b>{n}</b></div>)}</div>
+}
+export function Upload({s,change,registry=false}:Context&{registry?:boolean}){
+ const [file,setFile]=useState<File|null>(null),[preview,setPreview]=useState<Preview>(),[error,setError]=useState(''),[busy,setBusy]=useState(false)
+ const path='import/'+(registry?'registry':'events')
+ const [demo,example]=useState(false)
+ const upload=async(confirm:boolean,sample=false)=>{
+  if(!file&&!sample)return
+  const body=new FormData()
+  if(sample)body.set('example','true')
+  else if(file)body.set('file',file)
+  example(sample)
+  body.set('version',String(s.version));body.set('confirm',String(confirm))
+  setError('');setBusy(true)
+  try{
+   if(confirm)await change(path,body,()=>{setPreview(undefined);setFile(null);example(false)})
+   else setPreview(await api(path,body))
+  }catch(e){setError((e as Error).message)}finally{setBusy(false)}
+ }
+ return <div className="upload">
+ {!registry&&<a className="textBtn" href="/template.csv" download><Download size={17}/>Скачать шаблон CSV</a>}
+ <p className="muted small">{registry?'ИНН, наименование, статус. До 32 МБ. Загруженный срез действует только в этом учебном пространстве.':'До 300 строк, 1 МБ. Даты в формате ГГГГ-ММ-ДД. Публикация только после одобрения модератора.'} UTF-8 или Windows-1251.</p>
+ <label className="file"><FileUp/><span>{file?.name||'Выберите файл CSV'}</span><input type="file" key={file?'picked':'empty'} accept=".csv,text/csv" onChange={e=>{setFile(e.target.files?.[0]||null);setPreview(undefined);example(false);setError('')}}/></label>
+ {!registry&&!file&&!preview&&<button className="secondary full" disabled={busy} onClick={()=>upload(false,true)}>Проверить на примере · 2 события</button>}
+ {error&&<p className="error" role="alert">{error}</p>}
+ {preview?(<><h4>{demo?'Встроенный пример · events.csv':'Проверка файла'}</h4>
+ {registry?<Summary stats={preview}/>:<p>Новых — {preview.valid}, повторов — {preview.duplicates}, ошибок — {preview.errors.length}</p>}
+ {preview.preview.map((x,i)=><div className="sample" key={i}>{x.title||x.short} · {x.start||x.inn}</div>)}
+ {preview.errors?.slice(0,12).map(x=><p className="error small" key={x}>{x}</p>)}
+ <button className="primary full" disabled={busy||(!registry&&!preview.valid)} onClick={()=>upload(true,demo)}>{registry?'Применить реестр':'Передать на модерацию · '+preview.valid}</button></>):file&&<button className="primary full" disabled={busy} onClick={()=>upload(false)}>{busy?'Проверяем…':'Проверить файл'}</button>}</div>
+}
+
+export function Editor({s,change,item,close}:{item?:Item;close:()=>void}&Context){
+ const [inn,setInn]=useState(item?.inn||'')
+ const [start,date]=useState(item?.start||s.today)
+ const [end,until]=useState(item?.end||s.today)
+ const [company,search]=useState('')
+ function submit(e:FormEvent<HTMLFormElement>){
+  e.preventDefault()
+  const data=Object.fromEntries(new FormData(e.currentTarget))
+  change('event',{event:{...data,inn},id:item?.id},close)
+ }
+ return <Modal title={item?'Правка события № '+item.id:'Новое мероприятие'} close={close}><form onSubmit={submit}>
+ <label>Наименование мероприятия<input required name="title" defaultValue={item?.title} maxLength={180}/></label>
+ <div className="sides"><label>Начало<input required type="date" name="start" value={start} onChange={e=>{date(e.target.value);if(end<e.target.value)until(e.target.value)}}/></label><label>Окончание<input required type="date" min={start} name="end" value={end} onChange={e=>until(e.target.value)}/></label></div>
+ <div className="sides"><label>Время в Омске<input type="time" name="time" defaultValue={item?.time||'10:00'}/></label><label>Формат<input name="kind" required defaultValue={item?.kind||'Встреча'} list="kinds"/></label></div>
+ <datalist id="kinds">{[...new Set(s.events.map(e=>e.kind))].map(k=><option key={k}>{k}</option>)}</datalist>
+ <label>Место<input name="place" defaultValue={item?.place} placeholder="Площадка или онлайн"/></label>
+ <label>Участники через запятую<input required name="audience" defaultValue={item?.audience.join(', ')} placeholder="Школьники, Студенты, Специалисты"/></label>
+ <label>Краткое описание<textarea name="description" rows={3} required defaultValue={item?.description} maxLength={1800}/></label>
+ <label>Поиск компании в реестре<input placeholder="Название или ИНН" value={company} onChange={e=>search(e.target.value)}/></label>
+ <label>Ответственные за реализацию<select value={inn} onChange={e=>setInn(e.target.value)}><option value="">Другая организация</option>
+ {s.companies.filter(c=>c.inn===inn||norm(c.name+c.inn).includes(norm(company))).map(c=><option key={c.inn} value={c.inn}>{c.short} · {c.inn}</option>)}</select></label>
+ {!inn&&<label>Название организации<input required name="organizer" defaultValue={item?.organizer}/></label>}
+ <footer><button type="button" className="secondary" onClick={close}>Отмена</button><button className="primary">{item?'Сохранить изменения':'Опубликовать'}</button></footer>
+ </form></Modal>
+}
+
+export function Inbox({s,change,edit}:{edit:(e?:Item)=>void}&Context){
+ const mod=s.role==='moderator'
+ const list=s.events.filter(e=>mod?e.status==='pending':e.author===s.login)
+ const [reject,set]=useState<Item>(),[reason,comment]=useState('')
+ return <>
+ <div className="pageHead apart"><div><h1>{mod?'Модерация':'Заявки партнёра'}</h1><p>{mod?'Одобренные мероприятия появятся в открытом календаре.':'Импортируйте план мероприятий и следите за решением модератора.'}</p></div>{mod&&<button className="primary" onClick={()=>edit()}><Plus size={18}/>Создать</button>}</div>
+ <div className={mod?'':'columns work'}>
+ {!mod&&<section className="pane box"><h2>Импорт мероприятий</h2><Upload s={s} change={change}/></section>}
+ <section><h2>{mod?'На проверке':'Мои мероприятия'} <span className="count">{list.length}</span></h2>
+ {!list.length&&<Empty>{mod?'Новых заявок нет. Войдите как партнёр и загрузите шаблон CSV.':'Здесь появятся мероприятия, переданные на проверку.'}</Empty>}
+ {list.map(e=><article key={e.id} className="pane box request"><div className="tags"><span className="badge">{{pending:'На проверке',rejected:'Возвращено',published:'Опубликовано'}[e.status]}</span><small>№ {e.id} · {e.author}</small></div>
+ <h3>{e.title}</h3><b className="small">{period(e)} · {e.time} · {e.kind}</b><p>{e.description}</p>
+ <p className="small muted">{e.organizer} · {e.inn} {e.place}<br/>{e.audience.join(', ')}</p>
+ {e.reason&&<p className="error">{e.reason}</p>}
+ {mod&&<div className="actions"><button className="primary" onClick={()=>change('event',{id:e.id,action:'approve'})}><Check size={17}/>Одобрить</button><button className="secondary" onClick={()=>edit(e)}><Pencil size={16}/>Изменить</button><button className="textBtn" onClick={()=>{set(e);comment('')}}>Вернуть</button></div>}</article>)}</section>
+ </div>
+ {reject&&<Modal title="Вернуть заявку" close={()=>set(undefined)}><label>Что исправить<textarea value={reason} onChange={e=>comment(e.target.value)}/></label><button className="primary full" disabled={!reason.trim()} onClick={()=>change('event',{action:'reject',id:reject.id,reason},()=>set(undefined))}>Вернуть партнёру</button></Modal>}
+ </>
+}
+
+export function Admin({s,change}:Context){
+ const [tab,go]=useState(0),[weights,set]=useState<Weights>(s.weights),[reset,ask]=useState(false)
+ const sum=keys.reduce((a,k)=>a+weights[k],0)
+ function user(e:FormEvent<HTMLFormElement>){
+  e.preventDefault()
+  const form=e.currentTarget
+  change('admin/user',Object.fromEntries(new FormData(form)),()=>form.reset())
+ }
+ return <>
+ <div className="pageHead"><h1>Управление</h1><p>Настройки этого демонстрационного пространства</p></div>
+ <div className="chips adminTabs">{['Веса рейтинга','Реестр','Пользователи','Журнал'].map((l,i)=><button className={tab===i?'chosen':''} key={i} onClick={()=>go(i)}>{l}</button>)}</div>
+ <div className="pane box settings">
+ {tab===0&&<><h2>Веса рейтинга</h2><p className="muted">От 0 до 100 для каждого показателя. Приложение нормирует сумму автоматически.</p>
+ {keys.map(k=><div className="weight" key={k}><label htmlFor={k}>{metrics[k]}</label><input aria-label={metrics[k]+' ползунок'} type="range" min="0" max="100" value={weights[k]} onChange={e=>set({...weights,[k]:+e.target.value})}/><input id={k} type="number" min="0" max="100" value={weights[k]} onChange={e=>set({...weights,[k]:+e.target.value})}/></div>)}
+ <footer><span>Сумма весов · {sum}</span><button className="primary" disabled={!sum} onClick={()=>change('admin/weights',{weights})}>Сохранить веса</button></footer></>}
+ {tab===1&&<><h2>Федеральный реестр</h2><p>{s.source.source}</p><p className="small muted">Проверка источника каждые 60 секунд. Выборка по префиксу ИНН 55 и статусу «Действует». Загруженный вручную срез заменяет её до возврата к автообновлению.</p>
+ <Summary stats={s.source.stats}/><p className="small hash">SHA-256 · {s.source.sha}</p>
+ <button className="secondary" onClick={()=>change('admin/refresh',{})}><RefreshCw size={17}/>Обновить из источника</button><hr/><h3>Другой снимок реестра</h3><Upload s={s} change={change} registry/></>}
+ {tab===2&&<><h2>Регистрация пользователя</h2><p className="muted small">Используйте только учебные данные. Новый вход доступен в этом браузере после выхода из текущей роли.</p>
+ <form onSubmit={user}><label>Логин<input required name="login" autoComplete="off" minLength={3} maxLength={32}/></label><label>Пароль<input required minLength={8} maxLength={128} type="password" autoComplete="new-password" name="password" placeholder="От 8 символов"/></label>
+ <label>Роль<select name="role">{(['partner','moderator','admin'] as const).map(k=><option key={k} value={k}>{roles[k]}</option>)}</select></label>
+ <button className="primary"><UserRoundPlus size={17}/>Создать пользователя</button></form>
+ {s.users?.map(u=><div key={u.login} className="rowLink"><b>{u.login}</b><span>{roles[u.role]}</span></div>)}</>}
+ {tab===3&&<><h2>Последние действия</h2>{s.audit?.map((e,i)=><p key={i}><small>{e.at} · {e.who}</small><br/>{e.what}</p>)}{!s.audit?.length&&<p>Изменений ещё не было.</p>}
+ <hr/><button className="secondary" onClick={()=>ask(true)}>Восстановить демоданные</button></>}
+ </div>
+ {reset&&<Modal title="Вернуть исходный пример?" close={()=>ask(false)}><p>Пользователи, новые события, настройки и журнал этого пространства будут удалены.</p><button className="primary" onClick={()=>change('admin/reset',{confirm:'reset'},()=>location.reload())}>Восстановить демоданные</button></Modal>}
+ </>
+}

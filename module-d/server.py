@@ -266,10 +266,14 @@ def edit(request:Request,body:dict):
 
 
 @app.post("/api/import/{kind}")
-def upload(kind:str, request:Request,file:UploadFile,version:int=Form(...),confirm:bool=Form(False)):
+def upload(kind:str, request:Request,file:UploadFile|None=None,version:int=Form(...),confirm:bool=Form(False), example:bool=Form(False)):
     require(kind in ("events","registry"),"Неизвестный тип импорта")
     limit=32*1024*1024 if kind=="registry" else 1024*1024
-    raw=file.file.read(limit+1)
+    if example and kind=="events":
+        raw=(ROOT/"examples/events.csv").read_bytes()
+    else:
+        require(file is not None,"Выберите CSV для проверки")
+        raw=file.file.read(limit+1)
     require(0<len(raw)<=limit,"Файл пуст или превышает ограничение размера")
     with session(request,True) as ctx:
         authorized(ctx,"admin" if kind=="registry" else "partner",version)

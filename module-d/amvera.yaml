@@ -1,0 +1,11 @@
+version: null
+meta:
+  environment: docker
+  toolchain:
+    name: docker
+    version: "20"
+build:
+  useCache: true
+run:
+  persistenceMount: /data
+  containerPort: 8080

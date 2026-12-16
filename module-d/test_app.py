@@ -120,6 +120,14 @@ class TestPortal(unittest.TestCase):
         self.assertTrue(source.refresh()["error"])
         self.assertEqual(source.snapshot["stats"]["active"],1)
 
+    def test_example(self):
+        body={"example":"true","version":1}
+        self.assertEqual(self.client.post("/api/import/events",data=body).status_code,403)
+        self.login("partner")
+        self.assertEqual(self.client.post("/api/import/events",data=body).json()["valid"],2)
+        self.assertTrue(self.client.post("/api/import/events",data={**body,"confirm":"true"}).is_success)
+        self.assertEqual(len([e for e in self.state()["events"] if e["status"]=="pending"]),2)
+
     def test_year_boundary(self):
         ev=dict(status="published",inn="55",start="2025-12-15",end="2025-12-18",kind="Курс",audience=["Дети","Дети"])
         items=[ev,dict(ev,status="pending"),dict(ev,start="2027-01-01",end="2027-01-02")]
