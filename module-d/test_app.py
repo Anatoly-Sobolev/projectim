@@ -2,6 +2,7 @@ import io
 import csv
 import tempfile
 import unittest
+from unittest.mock import patch
 from datetime import date
 from pathlib import Path
 from fastapi.testclient import TestClient
@@ -114,11 +115,56 @@ class TestPortal(unittest.TestCase):
         self.assertTrue(self.post("admin/refresh").is_success)
         path=server.DATA/"input.csv"
         source=Source(path)
-        path.write_bytes(raw)
+        path.write_bytes(data.rsplit("\n",1)[0].encode("cp1251"))
         self.assertEqual(source.refresh()["stats"]["active"],1)
         path.write_bytes(b"bad")
         self.assertTrue(source.refresh()["error"])
         self.assertEqual(source.snapshot["stats"]["active"],1)
+
+    def test_registry_partial_update(self):
+        path = server.DATA / "registry.csv"
+        valid = "ИНН;Наименование;Статус\n5500000001;А;Действует\n"
+        path.write_text(valid + "5500000002;Б;Действует", encoding="utf-8")
+        source = Source(path, server.DATA)
+        original = source.snapshot["sha"]
+        for line in ("5500000002", "5500000002;Б;Действует;лишнее", "55;Б;Действует", "5500000002;Б;"):
+            with self.subTest(line=line):
+                path.write_text(valid + line, encoding="utf-8")
+                current = source.refresh()
+                self.assertTrue(current["error"])
+                self.assertEqual(current["sha"], original)
+                self.assertEqual(Source(path, server.DATA).snapshot["sha"], original)
+        self.login("admin")
+        before = self.state()["source"]["sha"]
+        self.assertEqual(self.upload("registry", True, (valid + "5500000002").encode()).status_code, 422)
+        self.assertEqual(self.state()["source"]["sha"], before)
+
+    def test_registry_cold_start(self):
+        path = server.DATA / "missing.csv"
+        with patch("registry.DEFAULT_SOURCE", path):
+            source = Source(path, server.DATA)
+            self.assertTrue(source.snapshot["error"])
+            path.write_bytes(b"bad")
+            source = Source(path, server.DATA)
+            with patch.object(server, "registry", source), TestClient(server.app) as client:
+                state = client.get("/api/state").json()
+                self.assertTrue(state["source"]["error"])
+                self.assertEqual(state["companies"], [])
+                path.write_bytes((ROOT / "examples/registry.csv").read_bytes())
+                good = source.refresh()
+                self.assertFalse(good["error"])
+                self.assertGreater(len(client.get("/api/state").json()["companies"]), 0)
+                path.write_bytes(b"bad")
+                restored = Source(path, server.DATA).snapshot
+                self.assertTrue(restored["error"])
+                self.assertEqual(restored["companies"], good["companies"])
+
+    def test_registry_headers(self):
+        for header in ("Статус договора", "Состояние счёта", "StatusCode"):
+            with self.subTest(header=header), self.assertRaises(ValueError):
+                parse_registry(f"ИНН;Название;{header}\n5500000001;А;Действует".encode())
+        raw = "ИНН;Наименование организации;Статус аккредитации\n5500000001;А;Действует"
+        self.assertEqual(parse_registry(raw.encode())["stats"]["active"], 1)
 
     def test_example(self):
         body={"example":"true","version":1}

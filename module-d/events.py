@@ -65,7 +65,7 @@ def identity(e):
 
 def parse_events(raw, companies, existing):
     headers, rows, offset = table(raw)
-    cols = {key: column(headers,*variants,optional=key in {"inn","end","time","kind","place"})
+    cols = {key: column(headers,*variants,prefix=True,optional=key in {"inn","end","time","kind","place"})
             for key,variants in FIELDS.items()}
     keys = {identity(e) for e in existing if e["status"] != "rejected"}
     valid, errors, repeats = [], [], 0

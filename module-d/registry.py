@@ -4,6 +4,7 @@ import hashlib
 import io
 import re
 import threading
+from tempfile import NamedTemporaryFile
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -44,14 +45,15 @@ def table(raw):
     raise ValueError("Проверьте разделитель и заголовки CSV")
 
 
-def column(headers, *names, optional=False):
+def column(headers, *names, optional=False, prefix=False):
     for name in names:
         if name in headers:
             return headers.index(name)
-    for name in names:
-        for i, header in enumerate(headers):
-            if header.startswith(name):
-                return i
+    if prefix:
+        for name in names:
+            for i, header in enumerate(headers):
+                if header.startswith(name):
+                    return i
     if not optional:
         raise ValueError(f"В таблице нет поля «{names[0]}»")
 
@@ -65,10 +67,10 @@ def short_name(label):
 
 
 def parse_registry(raw):
-    headers, rows, _ = table(raw)
+    headers, rows, offset = table(raw)
     inn = column(headers, "инн", "inn", "идентификационныйномерналогоплательщика")
-    title = column(headers, "наименованиеорганизации", "полноенаименование", "наименование", "название", "name", "организация", "сокращенноенаименование", "полноеназвание", "краткоенаименование", "orgname", "fullname")
-    status = column(headers, "статусаккредитации", "статусзаписи", "статус", "status", "состояние", "accreditationstatus", "аккредитация")
+    title = column(headers, "наименованиеорганизации", "полноенаименованиеорганизации", "полноенаименованиеюридическоголица", "наименованиеюридическоголица", "полноенаименование", "наименование", "название", "name", "организация", "сокращенноенаименование", "полноеназвание", "краткоенаименование", "orgname", "fullname")
+    status = column(headers, "статусаккредитации", "статусгосударственнойаккредитации", "статусзаписи", "статус", "status", "состояние", "accreditationstatus", "аккредитация")
     ogrn = column(headers, "огрн", "ogrn", optional=True)
     stats = dict(total=0, invalid=0, outside=0, inactive=0, duplicates=0)
     companies = {}
@@ -76,12 +78,11 @@ def parse_registry(raw):
         if not any(row):
             continue
         stats["total"] += 1
-        if len(row) <= max(inn, title, status):
-            stats["invalid"] += 1
-            continue
+        if len(row) != len(headers):
+            raise ValueError(f"Строка {offset + rows.line_num}: ожидалось полей {len(headers)}, получено {len(row)}")
         code = re.sub(r"\s+", "", row[inn]).strip('="\'')
         name = " ".join(row[title].split())
-        if not re.fullmatch(r"[0-9]{10}", code) or not name or len(name) > 500:
+        if not re.fullmatch(r"[0-9]{10}", code) or not name or len(name) > 500 or not row[status].strip():
             stats["invalid"] += 1
         elif not code.startswith("55"):
             stats["outside"] += 1
@@ -103,27 +104,70 @@ def parse_registry(raw):
 
 class Source:
     """Чтение при старте и по расписанию. Ошибка не обнуляет рабочий снимок."""
-    def __init__(self, path):
+    def __init__(self, path, cache_dir=None):
         self.path = Path(path)
+        key = hashlib.sha256(str(self.path.resolve()).encode()).hexdigest()
+        self.cache = Path(cache_dir) / f"registry-{key}.csv" if cache_dir else None
         self.lock = threading.RLock()
         self.version = None
-        self.snapshot = parse_registry(DEFAULT_SOURCE.read_bytes())
-        self.snapshot["source"] = "Открытый срез · 03.11.2026 · ИНН 55"
+        self.snapshot = None
+        self.refresh()
+
+    @staticmethod
+    def _read(path):
+        with path.open("rb") as stream:
+            raw = stream.read(32 * 1024 * 1024 + 1)
+        if len(raw) > 32 * 1024 * 1024:
+            raise ValueError("Файл больше 32 МБ")
+        data = parse_registry(raw)
+        if data["stats"]["invalid"]:
+            raise ValueError("Есть некорректные строки")
+        return data, raw
+
+    def _restore(self):
+        if self.cache:
+            try:
+                data, _ = self._read(self.cache)
+                return {**data, "source": "Резервная копия · " + self.path.name}
+            except (OSError, ValueError, csv.Error):
+                pass
+        return dict(companies={}, stats=dict(total=0, invalid=0, outside=0, inactive=0, duplicates=0, active=0),
+                    source="Реестр недоступен", sha="")
+
+    def _save(self, raw):
+        stream = NamedTemporaryFile(dir=self.cache.parent, delete=False)
+        tmp = Path(stream.name)
+        try:
+            with stream:
+                stream.write(raw)
+            tmp.replace(self.cache)
+        finally:
+            tmp.unlink(missing_ok=True)
 
     def refresh(self):
         with self.lock:
             try:
                 stat = self.path.stat()
                 version = stat.st_mtime_ns, stat.st_size
-                if stat.st_size > 32*1024*1024:
-                    raise ValueError("Файл больше 32 МБ")
                 if version != self.version:
-                    data = parse_registry(self.path.read_bytes())
-                    data["source"] = self.snapshot["source"] if self.path == DEFAULT_SOURCE else self.path.name
+                    data, raw = self._read(self.path)
+                    data["source"] = "Открытый срез · 03.11.2026 · ИНН 55" if self.path == DEFAULT_SOURCE else self.path.name
+                    if self.cache:
+                        try:
+                            self._save(raw)
+                        except OSError:
+                            self.snapshot = {**data, "error": "Не удалось сохранить резервную копию реестра."}
+                            self.version = None
+                            return self.snapshot
                     self.snapshot, self.version = data, version
-                self.snapshot = {**self.snapshot, "error": "", "checked": datetime.now(OMSK).isoformat(timespec="seconds")}
+                error = ""
             except (OSError, ValueError, csv.Error):
-                self.snapshot = {**self.snapshot, "error": "Источник недоступен или повреждён. Показан последний корректный срез."}
+                if self.snapshot is None:
+                    self.snapshot = self._restore()
+                error = "Не удалось обновить реестр."
+                if self.snapshot["companies"]:
+                    error += " Показан последний корректный срез."
+            self.snapshot = {**self.snapshot, "error": error, "checked": datetime.now(OMSK).isoformat(timespec="seconds")}
             return self.snapshot
 
 
