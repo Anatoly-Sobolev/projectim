@@ -1,0 +1,60 @@
+/* Места и баллы компаний */
+.leaders .rowLink b,.standings b,.statLine b,.formula b,.metric b,.standingPoints,.standingPlace,.standingCases{
+ white-space:nowrap;overflow-wrap:normal;word-break:normal;font-variant-numeric:tabular-nums
+}
+.regionGrid>section,.localLeader span{min-width:0}
+.companyBoard{margin:18px 0;overflow:hidden}
+.standLine{
+ display:grid;grid-template-columns:48px minmax(0,1fr) 108px minmax(90px,max-content) 18px;
+ column-gap:16px;align-items:center;width:100%;text-align:left;padding:14px 22px;
+ font-variant-numeric:tabular-nums
+}
+.standLabel{font-size:13px;font-weight:550;color:var(--muted);background:#f9fbfc}
+.standLabel>span:nth-child(3),.standingCases,.standLabel>span:first-child{text-align:center}
+.standLabel>span:nth-child(4),.standingPoints{text-align:right}
+.standItem{border-top:1px solid var(--rule);font-size:16px;transition:background .16s}
+.standItem:focus-visible{outline-offset:-3px}
+.standingName{display:flex;align-items:center;gap:8px;line-height:1.32}
+.standingName svg{color:#a76b0f}
+.standItem>svg{color:#8199a7}
+.standItem.best{background:linear-gradient(100deg,#fffbf1,#fff 56%)}
+.standItem:hover,.standItem:focus-visible{background:#edf7f6}
+.localLeader .standingPlace,.standItem .standingPlace{
+ display:grid;place-items:center;justify-self:center;line-height:1;height:32px;min-width:32px;
+ padding:0 4px;font-size:14px;border-radius:10px;font-weight:625;color:#587181;background:#f2f6f9
+}
+.best .standingPlace,.localLeader .standingPlace{background:#fff1cf;color:#85500a}
+.standingPlace[data-rank="1"],.localLeader .standingPlace[data-rank="1"]{background:#ffdf91;color:#744000}
+.standingPlace[data-rank="2"],.localLeader .standingPlace[data-rank="2"]{background:#dde7f3;color:#37546c}
+.standingPlace[data-rank="3"],.localLeader .standingPlace[data-rank="3"]{background:#ffdfca;color:#893c19}
+.standingPoints{color:#00695e;font-size:17px;letter-spacing:-.02em;flex:none;width:auto}
+.standingCases{color:#455f70}
+.profileStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:16px 0}
+.profileStats span{background:#ecf6f5;color:#43636c;padding:12px;border-radius:12px;font-size:13px}
+.profileStats b{display:block;color:var(--teal);font-size:21px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.companyDetails{margin:15px 0 20px;border-block:1px solid var(--rule)}
+.companyDetails summary{color:var(--teal);padding:14px 0;font-weight:575}
+.companyDetails h3 b{white-space:nowrap}
+@media(max-width:680px){
+ .companyBoard{margin-top:12px}
+ .standLine{grid-template-columns:30px minmax(0,1fr) 46px minmax(59px,max-content);gap:8px;padding:13px 12px}
+ .standItem>svg,.standLabel>span:last-child{display:none}
+ .standItem{font-size:14px}
+ .standLabel{font-size:12px}
+ .standingName{display:block}
+ .standingName svg{vertical-align:-2px;margin-left:4px;width:13px;height:13px}
+ .standingPoints{font-size:15px}
+ .standItem .standingPlace,.localLeader .standingPlace{font-size:13px;min-width:28px;height:28px;border-radius:8px}
+ .profileStats span{padding:10px 6px;font-size:12px;text-align:center}
+ .profileStats b{font-size:17px}
+ .companyDetails .formula>div{grid-template-columns:minmax(0,1fr) 60px 24px minmax(40px,max-content);gap:5px}
+ .ratingPage .bar .search{flex-basis:100%}
+}
+@media(max-width:375px){
+ .standLine{padding:12px 8px;gap:5px;grid-template-columns:28px minmax(0,1fr) 39px minmax(53px,max-content)}
+ .standItem,.standingPoints{font-size:13px}
+ .standLabel{font-size:11px}
+ .ratingPage .bar button{font-size:11.5px;padding:9px 5px}
+ .profileStats b{font-size:15px}
+ .companyDetails h3{font-size:16px}
+}

@@ -13,20 +13,24 @@ export type Company={name:string;short:string;inn:string;ogrn:string;score:numbe
 export type Item={id:number;title:string;kind:string;start:string;end:string;time:string;audience:string[];description:string;project?:string;
  organizer:string;inn:string;place:string;status:'pending'|'published'|'rejected';version:number;author:string;reason:string}
 export type Stats={total:number;active:number;outside:number;inactive:number;duplicates:number;invalid:number}
-export type State={events:Item[];companies:Company[];login:string;role:Role;weights:Weights;maxima:Weights;shared:boolean;shareCode?:string;denials?:{at:string;who:string;what:string}[];
+export type State={events:Item[];companies:Company[];login:string;role:Role;weights:Weights;maxima:Weights;shared:boolean;centerOnly:boolean;shareCode?:string;denials?:{at:string;who:string;what:string}[];
  today:string;since:string;version:number;release:string;caseValue:number;center?:CenterData;scopes?:Record<string,string[]>;users?:{role:Role;login:string;revoked:boolean;scope:string;until:string;basis:string}[];audit?:{at:string;who:string;what:string}[];
  source:{sha:string;source:string;checked:string;stats:Stats;error?:string}}
 export const toDate=(iso:string)=>new Date(iso+'T12:00:00')
 export const dateText=(iso:string,year=false)=>toDate(iso).toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:year?'numeric':undefined}).replace(' г.','')
 export const period=(e:Item)=>e.start===e.end?dateText(e.start,true):dateText(e.start,e.start.slice(0,4)!==e.end.slice(0,4))+' – '+dateText(e.end,true)
+const decimals=new Intl.NumberFormat('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})
+export const points=(value:number)=>decimals.format(value)
 export const norm=(x:string)=>x.toLowerCase().replaceAll('ё','е').trim()
 export const asLocal=(s:string)=>s.split('-').reverse().join('.')
 export const emptyFilter={q:'',audience:'',kind:'',org:'',from:'',to:'',num:'',title:'',description:'',top:false,archive:false,next:false}
 export type Filter=typeof emptyFilter
 export const omskTime=(ms=Date.now())=>new Date(ms+6*3600000).toISOString().slice(11,16)
 export function select(items:Item[], companies:Map<string,Company>, today:string, f:Filter, time=omskTime()){
- const startsToday=(e:Item)=>!f.from&&!f.to&&!f.archive&&!f.q&&e.start===today
- return items.filter(e=>{
+ const defaultOrder=!f.from&&!f.to&&!f.archive&&!f.q
+ const startsToday=(e:Item)=>defaultOrder&&e.start===today
+
+ const selected=items.filter(e=>{
   const c=companies.get(e.inn)
   const text=norm([e.id,e.title,e.start,e.end,asLocal(e.start),asLocal(e.end),period(e),e.time,e.audience.join(' '),
    e.description,e.organizer,e.inn,c?.name,e.place,e.kind].join(' '))
@@ -38,5 +42,7 @@ export function select(items:Item[], companies:Map<string,Company>, today:string
    && (f.from?e.end>=f.from:f.archive||!!f.to||!!f.num||!!f.q||e.end>=today)
    && (!f.to||e.start<=f.to)
    && (!f.next||e.start>today||(e.start===today&&e.time>=time))
- }).sort((a,b)=>Number(startsToday(b))-Number(startsToday(a))||a.start.localeCompare(b.start)||a.time.localeCompare(b.time)||a.id-b.id)
+ })
+ const futureFirst=defaultOrder&&!selected.some(startsToday)
+ return selected.sort((a,b)=>Number(startsToday(b))-Number(startsToday(a))||(futureFirst?Number(a.start<today)-Number(b.start<today):0)||a.start.localeCompare(b.start)||a.time.localeCompare(b.time)||a.id-b.id)
 }

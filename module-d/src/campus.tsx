@@ -17,10 +17,10 @@ export function Gallery({s,enter}:{s:State;enter:(role:'coord'|'student'|'chair'
  ['theatre','Координатор','Сформировать команду','В «Кейсах» зачислите приглашённых студентов. Укажите сроки, техническое задание и контакт куратора.','coord'],
  ['omgu','Кафедра','Проверить работу','В разделе «Студенты» откройте результат, оставьте отзыв и выставьте оценку. Документы доступны по группам.','chair'],
  ['omgtu','Вуз','Увидеть результат','Выберите кафедру и группу. Посмотрите, над какими кейсами работают студенты и где задерживаются документы.','university'],
- ['cathedral','Студент','Получить сертификат','Когда компания примет результат, а кафедра поставит зачёт, баллы и сертификат появятся в профиле.','student']
+ ['omsk','Студент','Получить сертификат','Когда компания примет результат, а кафедра поставит зачёт, баллы и сертификат появятся в профиле.','student']
  ] as const
  const [pic,role,title,details,login]=tour[step]
- return <section className="guide pane"><div className="postcard"><img src={'/web/'+pic+'.svg'} alt=""/><span><MapPin size={14}/>{['Любинский проспект','Библиотека имени Пушкина','Музыкальный театр','ОмГУ им. Ф. М. Достоевского','Омский политех','Успенский собор'][step]}</span></div>
+ return <section className="guide pane"><div className="postcard"><img src={'/web/'+pic+'.svg?v=2.4'} alt=""/><span><MapPin size={14}/>{['Любинский проспект','Библиотека имени Пушкина','Музыкальный театр','ОмГУ им. Ф. М. Достоевского','Омский политех','Набережная Иртыша'][step]}</span></div>
  <div className="guideBody"><div className="apart"><small>Как работает центр</small><span className="badge">{step+1} из {tour.length}</span></div>
  <h2>{title}</h2><p>{details}</p><div className="actions"><button className="primary" onClick={()=>choose((step+1)%tour.length)}>{step===5?'Сначала':'Дальше'} <ArrowRight size={16}/></button>
  <button className="textBtn" onClick={()=>enter(login)}>Открыть кабинет · {role}</button></div>

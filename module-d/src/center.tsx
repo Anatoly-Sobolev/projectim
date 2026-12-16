@@ -2,13 +2,13 @@ import {useState,type ReactNode} from 'react'
 import {ArrowRight,ArrowUpRight,BookOpen,CalendarDays,ChartNoAxesColumn,Check,ChevronRight,Clock3,Download,FileText,FolderOpen,GraduationCap,Landmark,Plus,Users,Building2,Send,BriefcaseBusiness,ClipboardCheck} from 'lucide-react'
 import {Note,Empty} from './ui'
 import {SearchBox} from './calendar'
-import {roles,norm,dateText,asLocal,type State,type Role,type Item} from './model'
+import {roles,norm,points,type Company,dateText,asLocal,type State,type Role,type Item} from './model'
 import {type Change,downloadFile} from './work'
 import type {Material} from './center-model'
 import {CenterForm,RosterImport} from './center-forms'
 import {last,desc,dt,type Group,type CenterData,type Project,type Member,type Doc,type Section,type FormName,type FormInfo} from './center-model'
 import './center.css'
-import {Campus,Gallery,Stats,CompanyDecision,ReviewQueue,Placements} from './campus'
+import {ProjectBrief,Campus,Gallery,Stats,CompanyDecision,ReviewQueue,Placements} from './campus'
 import {Student} from './student'
 import {Documents,CaseList,Tabs} from './connections'
 
@@ -22,25 +22,25 @@ const roleCards=[
 const sections=[['home','Обзор',FolderOpen],['cases','Кейсы',BriefcaseBusiness],['groups','Организации',Landmark],['import','Импорт',FileText],['project','Проекты',BriefcaseBusiness],['people','Студенты',Users],['documents','Документы',FileText],['sheet','Ведомости',ClipboardCheck],['stats','Аналитика',ChartNoAxesColumn]] as const
 type Prompt=(name:FormName,more?:Partial<FormInfo>)=>void
 type Base={p:CenterData;prompt:Prompt;change:Change}
-export function Entrance({s,enter,open,calendar,rank}:{s:State;enter:(role:SelectRole)=>void;open:(e:Item)=>void;calendar:()=>void;rank:()=>void}){
+export function Entrance({s,enter,open,calendar,rank,inspect}:{s:State;inspect:(c:Company)=>void;enter:(role:SelectRole)=>void;open:(e:Item)=>void;calendar:()=>void;rank:()=>void}){
  const defense=s.events.find(e=>e.project==='П01')
  const near=s.events.filter(e=>e.status==='published'&&e.start>=s.today).sort((a,b)=>a.start.localeCompare(b.start)||a.time.localeCompare(b.time))[0]
  return <div className="crm startPage">
  <section className="cityCover"><div>
  <h1>Проекты и практика<br/>в Омске</h1>
- <p>От задачи омской компании до первой записи в портфолио. Здесь студенты находят проекты, а вузы ведут практику.</p>
+ <p>Компании предлагают задачи, студенты решают их в командах, а кафедры следят за практикой и получают результаты.</p>
  <button className="lightAction" onClick={()=>document.getElementById('tour')?.scrollIntoView({behavior:'smooth'})}><BookOpen size={17}/>Как работает центр</button>
  </div></section>
  <div className="chooseHead apart"><h2>{s.shared?'Вход в центр':'Выберите кабинет'}</h2>
  <button className="textBtn" onClick={()=>enter('coord')}>Кабинет координатора <ArrowUpRight size={17}/></button></div>
  <div className="entryList">{roleCards.map(([role,name,hint,Icon])=>
- <button key={role} className={'door '+role} onClick={()=>enter(role)}><span className="doorSky"><img alt="" src={'/web/'+({student:'library',chair:'omgu',customer:'avenue',university:'omgtu'}[role])+'.svg'}/></span><span className="doorTop"><span className="pict"><Icon size={28}/></span><ArrowUpRight size={21}/></span><strong>{name}</strong><span>{hint}</span></button>)}</div>
+ <button key={role} className={'door '+role} onClick={()=>enter(role)}><span className="doorSky"><img alt="" src={'/web/'+({student:'library',chair:'omgu',customer:'avenue',university:'omgtu'}[role])+'.svg?v=2.4'}/></span><span className="doorTop"><span className="pict"><Icon size={28}/></span><ArrowUpRight size={21}/></span><strong>{name}</strong><span>{hint}</span></button>)}</div>
  <div id="tour"><Gallery s={s} enter={enter}/></div>
  <div className="regionGrid">
  <section><div className="apart"><h2>Ближайшие события</h2><button className="textBtn" onClick={calendar}>Календарь <ArrowRight size={16}/></button></div>
  {[near,defense].filter((e,i,a):e is Item=>!!e&&a.indexOf(e)===i).map(e=><button className="rowLink localEvent" key={e.id} onClick={()=>open(e)}><time>{e.start.slice(8)}<small>{dateText(e.start).split(' ')[1].slice(0,3)}</small></time><span>{e.title}<small>{dateText(e.start,true)} · {e.time||'Весь день'} · {e.place}</small></span><ChevronRight size={17}/></button>)}</section>
  <section><div className="apart"><h2>Компании Омска</h2><button className="textBtn" onClick={rank}>Рейтинг <ArrowRight size={16}/></button></div>
- {s.companies.slice(0,3).map(c=><button className="rowLink localLeader" key={c.inn} onClick={rank}><b>{c.rank}</b><span>{c.short}<small>Принято кейсов · {c.caseCount}</small></span><strong>{c.score.toFixed(2)}</strong></button>)}</section></div></div>
+ {s.companies.slice(0,3).map(c=><button className="rowLink localLeader" key={c.inn} onClick={()=>inspect(c)}><b className="standingPlace" data-rank={c.rank}>{c.rank}</b><span>{c.short}<small>Принято кейсов · {c.caseCount}</small></span><strong className="standingPoints">{points(c.score)}</strong></button>)}</section></div></div>
 }
 
 function Period({value}:{value:string}){return <>{dateText(value.slice(0,10),true)} · {value.slice(11,16)}</>}
@@ -67,7 +67,7 @@ function Works({m,prompt}:{m:Member;prompt?:Prompt}){
  <button className="textBtn" onClick={()=>prompt('request')}>Запросить отзыв</button></div>}
  {m.requests.map(r=><p className="small" key={r.v}>{r.expert} · до {dt(r.due)} · {r.done?'Отзыв получен':'Запрос зарегистрирован'}</p>)}
  {!m.work.length&&<p>Пока нет версий работы.</p>}
- {desc(m.work).map(w=><div className="crmLine" key={w.v}><h3>v{w.v} · {w.title}</h3><span>{w.proof}</span><small>{dt(w.at)} · внёс {w.by}</small>
+ {desc(m.work).map(w=><div className="crmLine" key={w.v}><h3>v{w.v} · {w.title}</h3><span><b>Контрольный пример</b> · {w.proof}</span><small>{dt(w.at)} · внёс {w.by}</small>
  <Attachment file={w.file}/>{!w.reviews.length&&<span className="pendingTag">Нужен отзыв эксперта</span>}
  {desc(w.reviews).map(r=><div className="response" key={r.v}>
  <b>{r.score} / 100 · {r.author}</b><p>{r.comment}</p><small>Отзыв v{r.v} · {r.source} · {dt(r.at)} · внёс {r.by}</small>
@@ -181,7 +181,7 @@ function CompanyDesk({s,change,rank}:{s:State;change:Change;rank:()=>void}){
  const p=s.center!,co=s.companies.find(c=>c.inn===p.inn),[tab,set]=useState('cases')
  return <div className="crm"><section className="deskHead partnerDesk"><div><div className="deskId"><Building2 size={17}/>Кабинет компании</div><h1>{co?.short||p.orders[0]?.customer||'Моя компания'}</h1>
  <p>Предложите задачу и пригласите студентов в команду. Приёмка результата и подтверждённая стажировка добавляют баллы к рейтингу.</p></div></section>
- {co&&<button className="standings" onClick={rank}><span>Место в рейтинге <b>№ {co.rank}</b></span><span>Принято кейсов <b>{co.caseCount}</b></span><span>Завершено <b>{co.closed}</b></span><span>Стажировки <b>{co.interns}</b></span><span>Бонусы <b>+{co.casePoints+co.extra}</b></span><span>Всего баллов <b>{co.score.toFixed(2)}</b></span><ArrowUpRight size={19}/></button>}
+ {co&&<button className="standings" onClick={rank}><span>Место в рейтинге <b>№ {co.rank}</b></span><span>Принято кейсов <b>{co.caseCount}</b></span><span>Завершено <b>{co.closed}</b></span><span>Стажировки <b>{co.interns}</b></span><span>Бонусы <b>+{co.casePoints+co.extra}</b></span><span>Всего баллов <b>{points(co.score)}</b></span><ArrowUpRight size={19}/></button>}
  {tab==='cases'&&p.orders.some(o=>last(o.deliveries)?.result==='На проверке')&&<button className="primary full" onClick={()=>set('orders')}>Проверить новую поставку <ChevronRight size={17}/></button>}
  <Tabs value={tab} onChange={set} tabs={[['cases','Мои кейсы',p.cases?.length],['orders','Проекты и приёмка',p.orders.length]]}/>
  <Placements s={s} change={change}/>
@@ -223,6 +223,16 @@ export function Center({s,change,rank}:{s:State;change:Change;rank:()=>void}){
  const passport=(code:string)=>{project(code);jump('project')}
  const pick=<GroupSelect groups={groups} value={g?.code} set={group}/>
  if(s.role==='university')return <Campus s={s}/>
+ if(s.centerOnly&&s.role!=='coord')return <div className="crm issuedView">
+ <Note>Режим центра · Только просмотр. Для изменений обратитесь к координатору.</Note>
+ {s.role==='student'&&(m?<><select aria-label="Выбрать проект" value={m.uid} onChange={e=>select(e.target.value)}>
+ {p.members.map(item=><option key={item.uid} value={item.uid}>{item.project} · {item.projectInfo.title}</option>)}</select>
+ <Profile p={p} m={m}/><section className="pane box"><ProjectBrief member={m}/></section>
+ <section className="pane box"><h2>Сертификаты</h2>{p.portfolio.certificates.map(c=><div key={c.id} className="crmLine">{c.title}<Attachment file={c.file}/></div>)}</section></>:<Empty>Нет назначенных проектов.</Empty>)}
+ {s.role==='customer'&&(p.orders.length?p.orders.map(o=><section className="pane box" key={o.code}><h2>{o.code} · {o.title}</h2><p>{o.goal}</p><Deliveries project={o}/></section>):<Empty>Нет назначенных проектов.</Empty>)}
+ {s.role==='chair'&&(g?<>{pick}<SheetView key={g.code} {...base} g={g} person={()=>{}} readOnly/></>:<Empty>Нет назначенных групп.</Empty>)}
+ {p.exchange?.filter(d=>s.role!=='chair'||d.group===g?.code).map(d=><section key={d.id} className="pane box"><h3>{d.title}</h3><Attachment file={d.file}/></section>)}
+ </div>
  if(s.role==='student')return <Student s={s} change={change} works={m=><Works m={m}/>}/>
  if(s.role==='customer')return <CompanyDesk s={s} change={change} rank={rank}/>
  if(!g)return <Empty>Для этого назначения нет доступных групп.</Empty>

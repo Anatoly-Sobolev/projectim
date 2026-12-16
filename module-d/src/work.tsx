@@ -1,6 +1,6 @@
 import {useState,type FormEvent} from 'react'
 import {ArrowRight,Trophy,FileUp,Download,ChevronRight, Plus, Check, X, Pencil,RefreshCw,UserRoundPlus,Info} from 'lucide-react'
-import {State,Company,Item,metrics,keys,roles,Weights,asLocal,period,norm,Stats,weightValue} from './model'
+import {State,Company,Item,metrics,keys,points,roles,Weights,asLocal,period,norm,Stats,weightValue} from './model'
 import {Modal,Empty,Note} from './ui'
 import {SearchBox} from './calendar'
 
@@ -25,22 +25,24 @@ export function Rating({s,open,admin}:{s:State;open:(c:Company)=>void;admin:()=>
  const [q,setQ]=useState(''),[only,setOnly]=useState(false),[limit,setLimit]=useState(25),[help,setHelp]=useState(false),[byCases,sortCases]=useState(false)
  const subset=s.companies.filter(c=>(!only||c.rank<=10)&&norm(c.name+' '+c.inn+' '+c.ogrn).includes(norm(q)))
  if(byCases)subset.sort((a,b)=>b.caseCount-a.caseCount||a.rank-b.rank)
- return <section className="ratingPage"><div className="deskHead"><div><div className="deskId"><Trophy size={17}/>Омская область · {s.companies.length} компаний</div><h1>Рейтинг ИТ-компаний</h1><p>Кейс +5, принятый результат +15, подтверждённая стажировка +20. Откройте компанию, чтобы увидеть расчёт.</p></div></div>
- <div className="bar"><SearchBox value={q} change={setQ} hint="Название, ИНН или ОГРН"/>
- <button className={'secondary '+(only?'chosen':'')} onClick={()=>setOnly(!only)}><Trophy size={17}/>Топ-10</button>
+ return <section className="ratingPage"><div className="deskHead"><div><div className="deskId"><Trophy size={17}/>Омская область · {s.companies.length} компаний</div><h1>Рейтинг ИТ-компаний</h1><p>Кто предлагает студентам проекты, проводит события и приглашает на стажировки.</p></div></div>
+ <div className="bar"><SearchBox value={q} change={setQ} hint="Найти компанию"/>
+ <button className={'secondary '+(only?'chosen':'')} aria-pressed={only} onClick={()=>setOnly(!only)}><Trophy size={17}/>Топ-10</button>
  <button className={'secondary '+(byCases?'chosen':'')} aria-pressed={byCases} onClick={()=>sortCases(!byCases)}>По числу кейсов</button>
  <button className="secondary" onClick={()=>setHelp(true)}><Info size={17}/>Как считаем</button>
  {s.role==='admin'&&<button className="primary" onClick={admin}>Изменить веса</button>}</div>
- <div className="caption">Источник · {s.source.source} · проверка {new Date(s.source.checked).toLocaleString('ru-RU',{timeZone:'Asia/Omsk'})} по Омску. Кейсы и мероприятия учебные.</div>
- {s.source.error&&<p className="error">{s.source.error}</p>}
- <div className="pane table">
- <div className="ratingHead"><span>№</span><span>Компания</span><span>Кейсы и бонус</span><span>События</span><span>Дни</span><span>Итого</span><span/></div>
- {subset.slice(0,limit).map(c=><button key={c.inn} className={'ratingRow '+(c.rank<=10?'leader':'')} onClick={()=>open(c)}>
- <b>{c.rank}</b><span><strong>{c.short}{c.rank<=10&&<Trophy aria-label="Топ-10" size={15}/>}</strong><small>ИНН {c.inn}</small></span><span className="caseScore">{c.caseCount}<small>+{c.casePoints+c.extra} бал.</small></span><span>{c.metrics.events}</span><span>{c.metrics.days}</span>
- <b className="score">{c.score.toFixed(2)}<i style={{width:100*c.score/Math.max(100,s.companies[0].score)+'%'}}/></b><ChevronRight size={17}/></button>)}
- {!subset.length&&<Empty>Таких компаний нет в выборке. Проверьте название или ИНН.</Empty>}</div>
+ <div className="companyBoard pane">
+ <div className="standLine standLabel"><span>№</span><span>Компания</span><span>Кейсы</span><span>Баллы</span><span/></div>
+ {subset.slice(0,limit).map(c=><button key={c.inn} className={'standLine standItem'+(c.rank<=10?' best':'')} onClick={()=>open(c)}>
+ <b className="standingPlace" data-rank={c.rank}>{c.rank}</b>
+ <span className="standingName">{c.short}{c.rank<=10&&<Trophy aria-label="Топ-10" size={15}/>}</span>
+ <span className="standingCases">{c.caseCount}</span>
+ <strong className="standingPoints">{points(c.score)}</strong><ChevronRight size={17}/></button>)}
+  {!subset.length&&<Empty>Таких компаний не нашли. Попробуйте другое название.</Empty>}</div>
  {limit<subset.length&&<button className="secondary full" onClick={()=>setLimit(limit+25)}>Ещё компании · {subset.length-limit}</button>}
  {help&&<Modal title="Как считаем баллы" close={()=>setHelp(false)}>
+ <p className="small muted">Источник · {s.source.source} · проверка {new Date(s.source.checked).toLocaleString('ru-RU',{timeZone:'Asia/Omsk'})} по Омску. Кейсы и мероприятия учебные.</p>
+ {s.source.error&&<p className="error">{s.source.error}</p>}
  <p><b>Кейсы.</b> Координатор проверяет задачи от компаний. Каждый принятый кейс приносит {s.caseValue} баллов. За принятый результат по кейсу добавляем ещё 15 баллов один раз, за подтверждённую стажировку — 20. Дубли, заявки на проверке и возвраты не учитываются. Итог может быть выше 100.</p>
  <p><b>Мероприятия.</b> Учитываем опубликованные мероприятия, которые уже начались. Связываем их с организациями по ИНН. Для каждого показателя делим значение компании на максимум по выборке и умножаем на вес. Сумму делим на сумму весов и умножаем на 100.</p>
  <p>Годовой период с {asLocal(s.since)} по {asLocal(s.today)}. Дни считаем включительно в пределах периода, по каждому событию отдельно. Месяц учитываем один раз, если в нём был хотя бы один день мероприятия в пределах периода.</p>
@@ -162,7 +164,9 @@ export function Admin({s,change}:Context){
  {tab===1&&<><h2>Федеральный реестр</h2><p>{s.source.source}</p><p className="small muted">Проверка источника каждые 60 секунд. Выборка по префиксу ИНН 55 и статусу «Действует». Загруженный вручную срез заменяет её до возврата к автообновлению.</p>
  <Summary stats={s.source.stats}/><p className="small hash">SHA-256 · {s.source.sha}</p>
  <button className="secondary" onClick={()=>change('admin/refresh',{})}><RefreshCw size={17}/>Обновить из источника</button><hr/><h3>Другой снимок реестра</h3><Upload s={s} change={change} registry/></>}
- {tab===2&&<>{!s.shared&&<Share s={s} change={change}/>}<h2>Регистрация пользователя</h2><p className="muted small">Используйте только учебные данные. Вход доступен здесь и по общей ссылке этого календаря.</p>
+ {tab===2&&<><h2>Права внешних кабинетов</h2>
+ <p>{s.centerOnly?'Режим центра. Студент, кафедра и компания могут только просматривать свои данные. Изменения вносит координатор.':'Совместная работа. Студент сдаёт работу, компания принимает результат, кафедра проверяет документы.'}</p>
+ <button className="secondary" onClick={()=>change('admin/mode',{centerOnly:!s.centerOnly})}>{s.centerOnly?'Включить совместную работу':'Включить режим центра'}</button><hr/>{!s.shared&&<Share s={s} change={change}/>}<h2>Регистрация пользователя</h2><p className="muted small">Используйте только учебные данные. Вход доступен здесь и по общей ссылке этого календаря.</p>
  <form onSubmit={user}><label>Логин<input required name="login" autoComplete="off" minLength={3} maxLength={32}/></label><label>Пароль<input required minLength={8} maxLength={128} type="password" autoComplete="new-password" name="password" placeholder="От 8 символов"/></label>
  <label>Роль<select name="role" value={role} onChange={e=>assign(e.target.value as keyof typeof roles)}>{(['partner','moderator','admin','coord','student','chair','customer','university'] as const).map(k=><option key={k} value={k}>{roles[k]}</option>)}</select></label>
  {s.scopes?.[role]&&<label>Область доступа<select name="scope" required key={role}>{s.scopes[role].map(k=><option key={k} value={k}>{k==='all'?'Весь центр':role==='coord'||role==='chair'?'Кафедра '+k:role==='university'?'Вуз '+k:role==='student'?'Вуз '+k.replace(':',' · '):k.startsWith('inn:')?s.companies.find(c=>c.inn===k.slice(4))?.short+' · '+k.slice(4):k==='П01'?'П01 · Севен битс':k}</option>)}</select></label>}

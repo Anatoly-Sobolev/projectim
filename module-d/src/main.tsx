@@ -10,6 +10,7 @@ import {Center,Entrance} from './center'
 import {PanelsTopLeft,House} from 'lucide-react'
 import './desks.css'
 import './campus.css'
+import './panorama.css'
 
 type Page='home'|'projects'|'calendar'|'ranking'|'work'
 const accounts={university:'Uni21Demo!',coord:'Coord21!',student:'Student21!',chair:'Chair21!',customer:'Customer21!',partner:'Partner21!',moderator:'Moderator21!',admin:'Admin21!'}
@@ -67,7 +68,7 @@ function App(){
  </div></header>
  <main className="wrap" aria-busy={busy} data-page={page} data-role={s.role}>
  {s.shared&&<div className="sharedInfo"><span>Общее пространство · {roles[s.role]}</span><a href="/">Личная демоверсия</a></div>}
- {atHome&&<Entrance s={s} enter={login=>s.role===login?navigate('projects'):s.shared?ask(true):change('login',{login,password:accounts[login]})} open={open} calendar={()=>navigate('calendar')} rank={()=>navigate('ranking')}/>}
+ {atHome&&<Entrance inspect={inspect} s={s} enter={login=>s.role===login?navigate('projects'):s.shared?ask(true):change('login',{login,password:accounts[login]})} open={open} calendar={()=>navigate('calendar')} rank={()=>navigate('ranking')}/>}
  {page==='projects'&&s.center&&<Center key={s.role+s.login} s={s} change={change} rank={()=>navigate('ranking')}/>}
  {page==='calendar'&&<Calendar s={s} open={open} company={inspect} ranking={()=>navigate('ranking')} create={()=>editor()}/>}
  {page==='ranking'&&<Rating s={s} open={inspect} admin={()=>navigate('work')}/>}

@@ -83,10 +83,6 @@
 <path d="M647 229v-45h20V229z" fill="#19526b"/>
 <path d="M671 229v-74h25V229z" fill="#2d657b"/>
 <path d="M695 229v-45h15V229z" fill="#236079"/>
-<g stroke="#75c5be"><path d="M36 211q140-31 234-8M97 198Q162 101 239 200" stroke-width="3"/><path d="M119 174v22m15-34v32m15-38v38m15-41v42m15-40v40m15-34v35m15-26v30"/></g>
-<g fill="#12394f"><path d="M612 208v-53h9v-16h5v-17h12v17h5v15h7v-33h5v-13h8V90h8v18h7v13h5v33h7v-12h6v-18h10v18h6v16h8v50z"/><path d="M654 109q-6-9 13-27 21 18 11 27m-55 16q-3-8 9-16 13 9 8 16m51 3q-1-9 10-17 13 9 9 17"/></g>
-<path d="M667 71v18m-5-13h10m-40 25v10m69-10v12" stroke="#fdd790" stroke-width="1.5"/>
-<path d="M665 123h4v11h-4zm-35 22h3v9h-3zm69 0h3v9h-3z" fill="#f3bc75"/>
 <path d="M0 220h720v80H0z" fill="url(#place)"/>
 <g stroke="#5d9fa7" opacity=".45"><path d="M55 273h505m-278 11h303m-195-29h330m-637 6h320m-22-21-289 60m346-61-102 61m136-61 70 61m-35-65 211 54"/></g>
 <use href="#tree" x="606" y="229"/><use href="#tree" x="624" y="235"/><use href="#tree" x="182" y="243"/><use href="#tree" x="205" y="235"/>

@@ -9,7 +9,7 @@ button,a,input,select,textarea,summary{-webkit-tap-highlight-color:transparent}
 .login{background:#e2f4ef;color:#00665f;padding:10px 17px}
 .site nav button[aria-current]{font-weight:650}
 .cityCover,.deskHead{isolation:isolate;position:relative;display:flex;align-items:center;overflow:hidden;border-radius:24px;padding:42px 44px;background:#102e46;color:white;min-height:278px}
-.cityCover:before,.deskHead:before{content:'';position:absolute;inset:0;z-index:-1;background:url('/web/theatre.svg') right bottom / auto 100% no-repeat}
+.cityCover:before,.deskHead:before{content:'';position:absolute;inset:0;z-index:-1;background:url('/web/theatre.svg?v=2.4') right bottom / auto 100% no-repeat}
 .cityCover>div{max-width:49%}
 .cityCover h1{font-size:clamp(38px,4.2vw,56px);line-height:1.04;font-weight:680;letter-spacing:-.047em}
 .cityCover p,.deskHead p{color:#d2e8ee;margin:18px 0 0;font-size:17px;max-width:445px;line-height:1.52}

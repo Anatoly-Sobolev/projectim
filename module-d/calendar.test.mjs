@@ -20,6 +20,7 @@ test('Первое за день и ближайшее время по Омск�
  assert.deepEqual(ids({}),[1,8,2])
  assert.deepEqual(ids({next:true}),[8,2])
  assert.deepEqual(ids({},[events[1],events[2]]),[2])
+ assert.deepEqual(ids({},[events[1],{...event,id:5,start:'2027-03-18'}]),[2,5])
  assert.deepEqual(ids({},[...events,{...event,id:5,start:'2027-03-18'}]),[1,8,5,2])
 })
 test('Шесть полей плана и свободный поиск',()=>{

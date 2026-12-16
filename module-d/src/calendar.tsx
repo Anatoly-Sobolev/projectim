@@ -48,6 +48,7 @@ function Filters({events,f,done,cancel}:{events:Item[];f:Filter;done:(x:Filter)=
 export function SearchBox({value,change,hint}:{value:string;change:(v:string)=>void;hint:string}){
  return <div className="search"><Search size={20}/><input aria-label={hint} placeholder={hint} value={value} onChange={e=>change(e.target.value)}/>{value&&<button className="icon" aria-label="Очистить поиск" onClick={()=>change('')}><X/></button>}</div>
 }
+import {points} from './model'
 export function Calendar({s,open,company,ranking,create}:{s:State;open:(e:Item)=>void;company:(c:Company)=>void;ranking:()=>void;create:()=>void}){
  const [f,set]=useState(emptyFilter),[filters,toggle]=useState(false),[month,setMonth]=useState(false),[limit,more]=useState(12)
  const companies=useMemo(()=>new Map(s.companies.map(c=>[c.inn,c])),[s])
@@ -60,7 +61,7 @@ export function Calendar({s,open,company,ranking,create}:{s:State;open:(e:Item)=
  const active=Object.entries(f).filter(([k,v])=>v&&k!=='q').length
  const audiences=['Школьники','Студенты','Специалисты']
  return <>
- <section className="hero"><div><h1>Календарь событий</h1><p>ИТ-образование в Омской области · Демо</p>
+ <section className="hero"><div><h1>Календарь событий</h1><p>ИТ-образование в Омской области</p>
   <div className="heroActions"><SearchBox value={f.q} change={q=>apply({...f,q})} hint="Поиск по всем полям"/><button className="filter" onClick={()=>toggle(true)} aria-label="Фильтры"><SlidersHorizontal size={19}/><span>Фильтры</span>{active>0&&<b>{active}</b>}</button></div>
  </div></section>
  <div className="columns"><section>
@@ -86,7 +87,7 @@ export function Calendar({s,open,company,ranking,create}:{s:State;open:(e:Item)=
  </section>
  <aside><div className="desktopMonth"><Month s={s} choose={datePick} selected={isDay||''}/></div>
  <section className="leaders pane"><h3><Trophy/>Лидеры рейтинга</h3>
- {s.companies.slice(0,3).map(c=><button className="rowLink" key={c.inn} onClick={()=>company(c)}><strong>{c.rank}</strong><span>{c.short}</span><b>{c.score.toFixed(1)}</b></button>)}
+ {s.companies.slice(0,3).map(c=><button className="rowLink" key={c.inn} onClick={()=>company(c)}><strong>{c.rank}</strong><span>{c.short}</span><b>{points(c.score)}</b></button>)}
  <button className="textBtn" onClick={ranking}>Весь рейтинг <ArrowRight size={16}/></button></section>
  </aside></div>
  {filters&&<Filters events={s.events.filter(x=>x.status==='published')} f={f} cancel={()=>toggle(false)} done={apply}/>}

@@ -8,6 +8,8 @@ import os
 import re
 import secrets
 import storage
+import snapshots
+import logging
 import participation
 import flow
 import time
@@ -35,7 +37,7 @@ ROLES = ("partner","moderator","admin",*roster.ROLES)
 DEMO = {"partner":"Partner21!", "moderator":"Moderator21!", "admin":"Admin21!",**center.DEMO_NAMES}
 COOKIE = "projectim_session"
 TTL = 7 * 86400
-VERSION = "2.3.0"
+VERSION = "2.4.0"
 
 
 def connect():
@@ -45,6 +47,15 @@ def connect():
 def init_db():
     with closing(connect()) as db:
         storage.initialize(db)
+
+
+async def backup_loop():
+    while True:
+        try:
+            await asyncio.to_thread(snapshots.snapshot,DATA)
+        except Exception:
+            logging.exception("Ошибка резервного копирования")
+        await asyncio.sleep(3600)
 
 
 async def refresh_loop():
@@ -60,11 +71,15 @@ async def refresh_loop():
 @asynccontextmanager
 async def lifespan(app):
     init_db()
-    task=asyncio.create_task(refresh_loop())
+    tasks=[asyncio.create_task(refresh_loop())]
+    if not os.getenv("DATABASE_URL") and not os.getenv("S3_BUCKET"):
+        tasks.append(asyncio.create_task(backup_loop()))
     try:
         yield
     finally:
-        task.cancel()
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks,return_exceptions=True)
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -148,6 +163,8 @@ def session(request, write=False):
         ctx={"db":db,"key":key,"id":space,"login":login,"role":role,"state":state,
              "room":room,"hasSession":bool(row),
              "fails":failures,"blocked":blocked,"registry":state.get("registry",registry.snapshot)}
+        if write and state.get("centerOnly") and role in ("student","chair","customer","university"):
+            require(request.url.path=="/api/login","В режиме центра изменения вносит координатор",403)
         yield ctx
         db.commit()
     except HTTPException as exc:
@@ -187,7 +204,7 @@ def view(ctx):
     flow.bonus(state,companies)
     if role!="moderator":
         events=[{**e,"author":"","reason":""} if role!="partner" or e["author"]!=ctx["login"] else e for e in events]
-    data={"today":day.isoformat(),"since":since,"role":role,"login":ctx["login"],"shared":bool(ctx["room"]),
+    data={"centerOnly":bool(state.get("centerOnly")),"today":day.isoformat(),"since":since,"role":role,"login":ctx["login"],"shared":bool(ctx["room"]),
           "version":state["version"],"release":VERSION,"events":events,"companies":companies,"caseValue":participation.CASE_POINTS,
           "weights":state["weights"],"maxima":maxima,"source":{k:v for k,v in source.items() if k!="companies"}}
     if role=="admin":
@@ -339,6 +356,10 @@ def manage(action:str, request:Request, body:dict):
     with session(request,True) as ctx:
         authorized(ctx,"admin",body.get("version"))
         s=ctx["state"]
+        if action=="mode":
+            require(type(body.get("centerOnly")) is bool,"Выберите режим работы")
+            s["centerOnly"]=body["centerOnly"]
+            return save(ctx,"Включён режим центра" if s["centerOnly"] else "Включена совместная работа")
         if action=="weights":
             weights=body.get("weights")
             require(isinstance(weights,dict) and set(weights)==set(DEFAULT_WEIGHTS)

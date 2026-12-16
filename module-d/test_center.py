@@ -74,6 +74,40 @@ class CenterTest(TestCase):
         self.login()
         self.assertNotIn("center",self.state())
 
+    def test_snapshot_recovery(self):
+        if os.getenv("DATABASE_URL") or os.getenv("S3_BUCKET"):
+            self.skipTest("SQLite")
+        from snapshots import snapshot,restore
+        self.login("student")
+        self.action("participation/apply",id=2,note="Работа с картами")
+        raw=b"student essay"
+        res=self.c.post("/api/material/submission",data={"payload":json.dumps(dict(uid=M,title="Тест",proof="Проверка",version=self.state()["version"]))},files={"file":("proof.txt",raw)})
+        self.assertEqual(res.status_code,200,res.text)
+        copy=snapshot(server.DATA,force=True)
+        target=server.DATA/"restored"
+        restore(copy,target)
+        with patch.object(server,"DATA",target):
+            self.assertEqual(self.state()["role"],"student")
+            f=self.center()["members"][0]["work"][-1]["file"]
+            self.assertEqual(self.c.get("/api/material/"+f["id"]).content,raw)
+            self.login("customer")
+            self.assertEqual(self.c.get("/api/material/"+f["id"]).status_code,403)
+        with self.assertRaises(FileExistsError):
+            restore(copy,target)
+
+    def test_center_only(self):
+        self.login("admin")
+        self.action("admin/mode",centerOnly=True)
+        for who in ("student","chair","customer"):
+            self.login(who)
+            self.assertTrue(self.state()["centerOnly"])
+            self.action("participation/apply",expect=403,id=2,note="Тест")
+            self.assertEqual(self.c.post("/api/material/submission",data={"payload":"{}"}).status_code,403)
+        self.login("admin")
+        self.action("admin/mode",centerOnly=False)
+        self.login("student")
+        self.action("participation/apply",id=2,note="Тест")
+
     def test_from_case_to_university(self):
         self.login("student")
         old=self.center()["portfolio"]["rating"]

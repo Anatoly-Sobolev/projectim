@@ -1,7 +1,7 @@
 /* Вечерний город и университетские кабинеты */
 :root{--surface:#fff;--tone:#007269;--ink:#132f46;--glass:#ecf6f7}
 .site .brand img{border-radius:11px}
-.cityCover,.deskHead{--sky:#102e46;--scene:url('/web/theatre.svg');background:var(--sky)}
+.cityCover,.deskHead{--sky:#102e46;--scene:url('/web/theatre.svg?v=2.4');background:var(--sky)}
 .deskHead{min-height:208px}
 .deskHead:before,.cityCover:before{background-image:var(--scene);background-size:auto 100%;background-position:right bottom}
 .cityCover .lightAction,.deskHead .lightAction{display:inline-flex;align-items:center;gap:8px;min-height:41px;padding:10px 15px;border-radius:12px;background:#d3fbeb;color:#12443f;font-size:14px;font-weight:625;margin-top:18px}
@@ -13,11 +13,11 @@
 .deskHead>div{max-width:57%}
 .deskHead h1{font-size:clamp(26px,3vw,38px)}
 .deskHead .actions small{color:#c6e7ea;margin-top:18px}
-.studentHero{--sky:#13324e;--scene:url('/web/library.svg')}
-[data-role=chair] .deskHead{--sky:#352951;--scene:url('/web/omgu.svg')}
-.partnerDesk{--sky:#302a4f;--scene:url('/web/avenue.svg')}
-.university .deskHead{--sky:#112f53;--scene:url('/web/omgtu.svg')}
-.ratingPage .deskHead{--sky:#0b4049;--scene:url('/web/cathedral.svg')}
+.studentHero{--sky:#13324e;--scene:url('/web/library.svg?v=2.4')}
+[data-role=chair] .deskHead{--sky:#11354a;--scene:url('/web/omgu.svg?v=2.4')}
+.partnerDesk{--sky:#0d3845;--scene:url('/web/avenue.svg?v=2.4')}
+.university .deskHead{--sky:#112f53;--scene:url('/web/omgtu.svg?v=2.4')}
+.ratingPage .deskHead{--sky:#102e46;--scene:url('/web/omsk.svg?v=2.4')}
 .entryList{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
 .entryList .door{padding:0 20px 21px;overflow:hidden;position:relative;background:white;align-content:start}
 .door .doorSky{margin-inline:-20px;height:118px;overflow:hidden;display:block;background:var(--accent)}
@@ -28,7 +28,7 @@
 .door strong{margin:11px 0 6px;font-size:22px}
 .door .pict{width:45px;height:45px;border:3px solid white;border-radius:15px}
 .door .pict svg{width:23px}
-.door.university{--accent:#614085;--tile:#eee5fe}
+.door.university{--accent:#1a596b;--tile:#d8eded}
 .door>span:last-child{font-size:14px}
 .guide{display:grid;grid-template-columns:43% 1fr;overflow:hidden;margin-top:28px;align-items:stretch}
 .postcard{position:relative;overflow:hidden;min-height:200px;background:#102e46}
@@ -93,7 +93,7 @@
 .templateList .actions{margin-bottom:14px}
 .flowBox .late{color:#9e3b26;font-weight:600}
 .certificate{position:relative;overflow:hidden}
-.certificate:before{content:'';display:block;position:absolute;right:-28px;bottom:-13px;width:175px;height:86px;background:url('/web/omsk.svg') right bottom/auto 100% no-repeat;opacity:.16;pointer-events:none}
+.certificate:before{content:'';display:block;position:absolute;right:-28px;bottom:-13px;width:175px;height:86px;background:url('/web/omsk.svg?v=2.4') right bottom/auto 100% no-repeat;opacity:.16;pointer-events:none}
 .certificate .check{position:relative}
 .standings b{font-size:21px}
 .twoDesk .projectCard .actions{gap:13px}

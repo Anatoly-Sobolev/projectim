@@ -50,7 +50,7 @@ nav i,.filter b{font-style:normal;font-size:12px;border-radius:20px;background:v
 .icon svg{width:19px;height:19px}
 .full{width:100%;margin-top:16px}
 main{padding-top:26px}
-.hero{background:#102e46 url('/web/omsk.svg') right center / auto 100% no-repeat;border-radius:22px;color:white;padding:34px 40px;margin-bottom:26px;overflow:hidden}
+.hero{background:#102e46 url('/web/omsk.svg?v=2.4') right center / auto 100% no-repeat;border-radius:22px;color:white;padding:34px 40px;margin-bottom:26px;overflow:hidden}
 .hero p{font-size:17px;margin:6px 0 23px;color:#c7e1ea}
 .heroActions{width:min(61%,625px);gap:10px}
 .search{display:flex;align-items:center;background:white;border-radius:11px;color:var(--muted);padding:0 12px 0 15px;gap:10px;min-height:48px;flex:1}
@@ -118,7 +118,7 @@ main{padding-top:26px}
 .rowLink span{flex:1}
 .rowLink small{display:block;margin-top:3px}
 .leaders .rowLink{font-size:14px}
-.rowLink strong{width:23px;text-align:center;background:#fff2cf;color:#805000;font-size:13px;padding:4px;border-radius:7px}
+.leaders .rowLink strong{min-width:23px;text-align:center;background:#fff2cf;color:#805000;font-size:13px;padding:4px;border-radius:7px}
 .rowLink b{font-variant-numeric:tabular-nums}
 .leaders .textBtn{margin-top:6px}
 .end{margin:38px 0 22px;padding-top:16px;border-top:1px solid var(--rule);font-size:13px;color:var(--muted);justify-content:space-between;flex-wrap:wrap}
