@@ -18,8 +18,8 @@ export function Entrance({s,enter,open,calendar,rank}:{s:State;enter:(role:Selec
  return <div className="crm">
  <section className="hero gateway"><div>
  <span className="brow">Омская область · Учебная среда</span>
- <h1>Единый проектный центр</h1>
- <p>Проекты, практика и защиты студентов из разных учебных групп</p>
+ <h1>Проекты и практика студентов</h1>
+ <p>Команды, расписание защит и результаты по каждому семестру</p>
  <button className="primary" onClick={()=>enter('coord')}>{s.shared?'Войти в центр':'Кабинет координатора'} <ArrowRight size={18}/></button>
  </div></section>
  {!s.shared&&<><h2 className="overline">Личные кабинеты</h2><div className="roleGrid">

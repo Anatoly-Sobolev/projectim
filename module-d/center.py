@@ -145,7 +145,7 @@ def schedule(state,p,item,actor,action,b):
                 must(abs(diff.total_seconds())>=3600,"У участника уже есть защита в этом интервале",409)
         for e in state["events"]:
             if e.get("project")==item["code"] or e["status"]!="published" or not e["time"]: continue
-            if e["place"]=="Проектим · аудитория 203" and e["start"]==new[:10]:
+            if e["place"]=="Центр · аудитория 203" and e["start"]==new[:10]:
                 diff=datetime.fromisoformat(e["start"]+"T"+e["time"])-datetime.fromisoformat(new)
                 must(abs(diff.total_seconds())>=3600,"Аудитория занята. Выберите другой час",409)
         for row in current["queue"]:

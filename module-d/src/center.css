@@ -1,4 +1,8 @@
 .crm .gateway{padding:42px 44px;background-size:auto 100%}
+.brand span{font-size:17px;font-weight:700;line-height:1.04;letter-spacing:-.04em;text-align:left;white-space:nowrap}
+@media(max-width:930px){.brand span{font-size:14px}.site .brand{gap:7px}}
+@media(max-width:400px){.brand span{font-size:13px}.site .brand img{width:28px;height:28px}.site .brand{gap:6px}}
+@media(max-width:350px){.site .login svg{display:none}.brand span{font-size:12px}}
 .gateway>div{max-width:65%}
 .gateway h1{line-height:1.04;font-size:clamp(35px,3.8vw,52px);margin:14px 0 12px}
 .gateway p{max-width:460px;margin-bottom:26px;font-size:18px}

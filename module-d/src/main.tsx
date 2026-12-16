@@ -45,7 +45,7 @@ function App(){
   }catch(err){warn((err as Error).message)}finally{wait(false)}
  }
  const alerts=error?<Modal title="Не удалось выполнить действие" close={()=>warn('')}><p role="alert">{error}</p><button className="primary full" onClick={()=>{warn('');if(!s||error.includes('Обновите'))location.reload()}}>{!s||error.includes('Обновите')?'Обновить страницу':'Понятно'}</button></Modal>:null
- if(!s)return <main aria-live="polite"><div className="empty">{error?<><p>{error}</p><a href="/">Открыть личную демоверсию</a></>:'Открываем Проектим…'}</div></main>
+ if(!s)return <main aria-live="polite"><div className="empty">{error?<><p>{error}</p><a href="/">Открыть личную демоверсию</a></>:'Открываем Единый проектный центр…'}</div></main>
  const workName=s.role==='partner'?'Импорт':s.role==='moderator'?'Модерация':s.role==='admin'?'Управление':''
  const WorkIcon=s.role==='partner'?FileSpreadsheet:s.role==='moderator'?ShieldCheck:Settings2
  const pending=s.events.filter(e=>e.status==='pending').length
@@ -54,7 +54,7 @@ function App(){
  const editor=(e?:Item)=>{detail(undefined);edit(e||null)}
  return <>
  <header className="site"><div className="wrap">
- <button className="brand" onClick={()=>navigate('projects')}><img src="/web/mark.svg" width="38" height="38" alt=""/>Проектим</button>
+ <button className="brand" onClick={()=>navigate('projects')}><img src="/web/mark.svg" width="38" height="38" alt=""/><span>Единый<br/>проектный центр</span></button>
  <nav aria-label="Разделы"><button aria-current={page==='projects'?'page':undefined} onClick={()=>navigate('projects')}><PanelsTopLeft/>Проекты</button>
  <button aria-current={page==='calendar'?'page':undefined} onClick={()=>navigate('calendar')}><CalendarDays/>Календарь</button>
  <button aria-current={page==='ranking'?'page':undefined} onClick={()=>navigate('ranking')}><ChartNoAxesColumn/>Рейтинг</button>
@@ -67,9 +67,9 @@ function App(){
  {page==='calendar'&&<Calendar s={s} open={open} company={inspect} ranking={()=>navigate('ranking')} create={()=>editor()}/>}
  {page==='ranking'&&<Rating s={s} open={inspect} admin={()=>navigate('work')}/>}
  {page==='work'&&(s.role==='admin'?<Admin s={s} change={change}/>:<Inbox s={s} change={change} edit={editor}/>)}
- <footer className="end"><span>Проектим · ПИН-код · {s.release}</span><span>Учебные события и рейтинг · Время омское (UTC+6)</span><button className="textBtn" onClick={()=>location.reload()}><RefreshCw size={14}/>Обновить</button></footer>
+ <footer className="end"><span>Единый проектный центр · ПИН-код · {s.release}</span><span>Учебные события и рейтинг · Время омское (UTC+6)</span><button className="textBtn" onClick={()=>location.reload()}><RefreshCw size={14}/>Обновить</button></footer>
  </main>
- {login&&<Modal title={s.login?'Сменить роль':'Вход в Проектим'} close={close}><Login s={s} enter={(login,password)=>change('login',{login,password})}/></Modal>}
+ {login&&<Modal title={s.login?'Сменить роль':'Вход в Единый проектный центр'} close={close}><Login s={s} enter={(login,password)=>change('login',{login,password})}/></Modal>}
  {event&&<Modal title="Мероприятие" close={close}><Detail event={event} co={s.companies.find(c=>c.inn===event.inn)} open={inspect} edit={s.role==='moderator'?()=>editor(event):undefined}/></Modal>}
  {co&&<Modal title="Карточка компании" close={close}><CompanyInfo co={co} s={s} open={open}/></Modal>}
  {editing!==undefined&&<Editor s={s} change={change} item={editing||undefined} close={close}/>}
