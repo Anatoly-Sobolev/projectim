@@ -15,19 +15,20 @@ deck.add_metadata({'/Title':'Единый проектный центр. Про�
 gh = 'https://github.com/Anatoly-Sobolev/projectim/'
 raw = 'https://raw.githubusercontent.com/Anatoly-Sobolev/projectim/main/'
 links = [
+ (0,443,523,raw+'materials/omsk-digital.pdf#page=8'),
  (1,650,697,gh+'blob/main/module-a/calculations.md'),
- (2,206,346,gh+'blob/main/materials/case.docx'),
- (2,580,654,'https://base.garant.ru/411226069/53f89421bbdaf741eb2d1ecc4ddb4c33/'),
+ (2,112,175,gh+'blob/main/materials/case.docx'),
+ (2,577,649,'https://base.garant.ru/411226069/53f89421bbdaf741eb2d1ecc4ddb4c33/'),
  (2,655,700,raw+'materials/omsk-economy.pdf#page=106'),
  (6,654,704,raw+'materials/omsk-digital.pdf#page=43'),
  (7,654,704,gh+'blob/main/module-e/03-rollout.md'),
- (8,637,708,gh+'blob/main/module-e/model.py'),
+ (8,591,708,raw+'materials/omsk-digital.pdf#page=7'),
  (9,650,710,gh+'tree/main/module-d')]
 for ix,top,end,url in links:
     b=deck.pages[ix].mediabox
     a=float(b.width)/1280
     k=float(b.height)/720
-    box=(55*a,(720-end)*k,(510 if ix==2 and top==206 else 1216)*a,(720-top)*k)
+    box=(55*a,(720-end)*k,(615 if ix==0 else 1216)*a,(720-top)*k)
     deck.add_annotation(ix,Link(rect=box,url=url))
 result=pdf/'21-PRESENTATION.pdf'
 deck.write(result)
@@ -39,6 +40,10 @@ for name,n in [('PRESENTATION',10),('PROJECT',10),('TEXT',3)]:
     assert '283' in ''.join(text)
     compact=''.join(''.join(text).split())
     assert '17000' in compact and '41600' not in compact
+    assert 'СибАДИ' in compact and 'цифровойтрансформации' in compact.lower()
+    if name=='PRESENTATION':
+        assert 'окуп' not in compact.lower() and 'СибАДИ' in text[8]
+        assert 'Цифровая трансформация' in text[2] and '283' in text[2]
     print(name,len(f.pages),sum(len(p.get('/Annots',[])) for p in f.pages),'links')
 
 speakers=Counter()

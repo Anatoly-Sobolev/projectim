@@ -1,5 +1,5 @@
 # Решение для руководителя
-> Предлагаем «Проектим» испытать приложение на проектах с участием студентов двух вузов. 30 июня центр оценит качество работ, затраты времени и готовность к новому набору.
+> Предлагаем «Проектим» проверить приложение на потоках ОмГТУ и ОмГУ. К 30 июня центр сможет определить, сколько команд СибАДИ он примет без увеличения штата и переработок.
 ## Что уже можно проверить
 | Основание | Что вошло в решение |
 |---|---|
@@ -14,7 +14,8 @@
 @Кейс чемпионата по цифровой трансформации|https://github.com/Anatoly-Sobolev/projectim/blob/main/materials/case.docx
 @Указ Губернатора Омской области от 27.12.2024 № 283, приложение 1, подп. 5 п. 12|https://base.garant.ru/411226069/53f89421bbdaf741eb2d1ecc4ddb4c33/
 @Стратегия развития Омской области до 2030 года, с. 44 и 106 PDF|https://raw.githubusercontent.com/Anatoly-Sobolev/projectim/main/materials/omsk-economy.pdf#page=106
-@Стратегия цифровой трансформации Омской области, с. 43 PDF|https://raw.githubusercontent.com/Anatoly-Sobolev/projectim/main/materials/omsk-digital.pdf#page=43
+@Стратегия цифровой трансформации Омской области, § 3.2 и § 4.1, с. 7–8 PDF|https://raw.githubusercontent.com/Anatoly-Sobolev/projectim/main/materials/omsk-digital.pdf#page=7
+@Та же стратегия, проверка образовательных достижений, с. 43 PDF|https://raw.githubusercontent.com/Anatoly-Sobolev/projectim/main/materials/omsk-digital.pdf#page=43
 @ВЭФ. The Future of Jobs Report 2025, основные выводы|https://www.weforum.org/publications/the-future-of-jobs-report-2025/
 @«Омская цифра». Старт Студенческой ИТ-лаборатории, 9 июля 2026 года|https://omskdigit.ru/mediacenter/news/new-season-of-the-student-lab-has-kicked-off/
 @Материалы команды А–Д, приложение и проверочные сценарии|https://github.com/Anatoly-Sobolev/projectim
