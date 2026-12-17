@@ -37,7 +37,8 @@ for name,n in [('PRESENTATION',10),('PROJECT',10),('TEXT',3)]:
     text=[p.extract_text() for p in f.pages]
     assert all(len(t)>60 and '\ufffd' not in t for t in text)
     assert '283' in ''.join(text)
-    assert '41600' in ''.join(''.join(text).split())
+    compact=''.join(''.join(text).split())
+    assert '17000' in compact and '41600' not in compact
     print(name,len(f.pages),sum(len(p.get('/Annots',[])) for p in f.pages),'links')
 
 speakers=Counter()
