@@ -12,6 +12,7 @@
 Если студенты проходят цикл доработки, обе кафедры получают полные комплекты в срок и расчёт подтверждает резерв, согласуем с СибАДИ ограниченный поток. Его размер определит минимум из возможностей координатора, наставников и технической поддержки. При нехватке замеров продлеваем наблюдение. При нарушении доступа или состава останавливаем выдачу и устраняем причину.
 ## Материалы для проверки
 @Кейс чемпионата по цифровой трансформации|https://github.com/Anatoly-Sobolev/projectim/blob/main/materials/case.docx
+@Указ Губернатора Омской области от 27.12.2024 № 283, приложение 1, подп. 5 п. 12|https://base.garant.ru/411226069/53f89421bbdaf741eb2d1ecc4ddb4c33/
 @Стратегия развития Омской области до 2030 года, с. 44 и 106 PDF|https://raw.githubusercontent.com/Anatoly-Sobolev/projectim/main/materials/omsk-economy.pdf#page=106
 @Стратегия цифровой трансформации Омской области, с. 43 PDF|https://raw.githubusercontent.com/Anatoly-Sobolev/projectim/main/materials/omsk-digital.pdf#page=43
 @ВЭФ. The Future of Jobs Report 2025, основные выводы|https://www.weforum.org/publications/the-future-of-jobs-report-2025/

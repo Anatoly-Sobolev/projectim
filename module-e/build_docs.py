@@ -113,7 +113,7 @@ def render(pages,kind,title):
         title_size=min(24.5,B/pdfmetrics.stringWidth(heading,'Bold',1))
         label(L,H-88,heading,INK,'Bold',title_size)
         y=H-104
-        for pct in range(108,81,-1):
+        for pct in range(124 if kind=='TEXT' else 108,81,-1):
             scale=pct/100
             layout=compose(lines,scale,n)
             used=sum(a+h+b for a,_,h,b,_ in layout)
