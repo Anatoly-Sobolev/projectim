@@ -4,6 +4,8 @@
 
 ## Модуль Е · Внедрение
 
+**[Презентация](output/pdf/21-PRESENTATION.pdf)** · **[Текст выступления](output/pdf/21-TEXT.pdf)** · [Повторная сборка и проверка](module-e/README.md)
+
 **[Паспорт проекта](output/pdf/21-PROJECT.pdf)** · [План внедрения](module-e/03-rollout.md) · [Программа обучения и показатели](module-e/04-training.md) · [Смета и сценарии](module-e/05-finance.md) · [Проверить расчёт](module-e/model.py)
 
 ## Модуль Д · Разработка
